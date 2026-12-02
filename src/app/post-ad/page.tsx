@@ -197,9 +197,13 @@ export default function PostAdPage() {
       <header className="site-header">
         <div className="header-container">
           <a href="/" className="logo-area" style={{ textDecoration: 'none' }}>
-            <div className="logo-box">L</div>
+            <img 
+              src="/logo.png" 
+              alt="HomeRent.lk" 
+              style={{ height: '36px', width: 'auto', objectFit: 'contain' }} 
+            />
             <div className="logo-text">
-              Lanka<span>Rent</span>
+              HomeRent<span>.lk</span>
             </div>
           </a>
 
