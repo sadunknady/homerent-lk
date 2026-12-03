@@ -3,30 +3,21 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import Header from '@/components/Header';
 
 export default function MyAdsPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [ads, setAds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user);
-      if (data.user?.email) {
-        fetchUserAds(data.user.email);
-      } else {
-        setLoading(false);
-      }
-    });
-  }, []);
+  const [myAdsCount, setMyAdsCount] = useState<number>(0);
 
   const fetchUserAds = async (email: string) => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error, count } = await supabase
         .from('properties')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('user_email', email)
         .order('created_at', { ascending: false });
 
@@ -34,6 +25,7 @@ export default function MyAdsPage() {
         console.error('Error fetching user ads:', error);
       } else {
         setAds(data || []);
+        setMyAdsCount(count !== null ? count : (data?.length || 0));
       }
     } catch (err) {
       console.error('Unexpected error:', err);
@@ -42,13 +34,50 @@ export default function MyAdsPage() {
     }
   };
 
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      const currentUser = data.user;
+      setUser(currentUser);
+      if (currentUser?.email) {
+        fetchUserAds(currentUser.email);
+      } else {
+        setLoading(false);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser?.email) {
+        fetchUserAds(currentUser.email);
+      } else {
+        setAds([]);
+        setMyAdsCount(0);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setAds([]);
+    setMyAdsCount(0);
+  };
+
   const handleDelete = async (id: string) => {
     if (!window.confirm('ඔබට මෙම දැන්වීම ඉවත් කිරීමට අවශ්‍ය බව විශ්වාසද?')) return;
 
     try {
       const { error } = await supabase.from('properties').delete().eq('id', id);
       if (error) throw error;
-      setAds(ads.filter((item) => item.id !== id));
+      const updatedAds = ads.filter((item) => item.id !== id);
+      setAds(updatedAds);
+      setMyAdsCount(updatedAds.length);
       alert('දැන්වීම සාර්ථකව ඉවත් කරන ලදී.');
     } catch (err: any) {
       alert('දෝෂයක් ඇති විය: ' + err.message);
@@ -58,56 +87,8 @@ export default function MyAdsPage() {
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', fontFamily: 'system-ui, -apple-system, sans-serif', paddingBottom: '60px' }}>
       
-      {/* HEADER SECTION (Matched with Home Page) */}
-      <header className="site-header" style={{ background: '#0f172a', borderBottom: 'none', position: 'relative', padding: '16px 24px' }}>
-        <div className="header-container" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          
-          {/* Logo & Brand */}
-          {/* Logo & Brand */}
-          <a href="/" className="logo-area" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
-            <img 
-              src="/logo.png" 
-              alt="HomeRent.lk" 
-              style={{ height: '70px', width: 'auto', objectFit: 'contain' }} 
-            />
-          </a>
-
-          {/* Centered Brand Title & Slogan */}
-          <div style={{ textAlign: 'center', position: 'absolute', left: '50%', transform: 'translateX(-50%)' }}>
-            <h1 style={{ margin: 0, fontSize: '21px', fontWeight: 600, color: '#ffffff', letterSpacing: '-0.5px' }}>
-              HomeRent.lk
-            </h1>
-            <p style={{ margin: '2px 0 0 0', fontSize: '13px', fontWeight: 500, color: '#10b981' }}>
-              Find Your Perfect Home in Sri Lanka
-            </p>
-          </div>
-
-          {/* Right Action Buttons */}
-          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 10 }}>
-            {user && (
-              <a
-                href="/my-ads"
-                style={{ textDecoration: 'none', background: '#1e293b', color: '#60a5fa', border: '1px solid #334155', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}
-              >
-                📋 My Ads
-              </a>
-            )}
-            <a href="/" style={{ textDecoration: 'none', background: '#ffffff', color: '#0f172a', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600 }}>
-              ← මුල් පිටුවට (Home)
-            </a>
-          </div>
-        </div>
-
-        {/* Gradient Color Line at the Bottom of Header */}
-        <div style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: '3.5px',
-          background: 'linear-gradient(90deg, #10b981 0%, #3b82f6 50%, #8b5cf6 100%)'
-        }}></div>
-      </header>
+      {/* Common Reusable Header */}
+      <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
 
       {/* MAIN CONTENT */}
       <main style={{ maxWidth: '1000px', margin: '30px auto', padding: '0 20px' }}>
@@ -128,7 +109,7 @@ export default function MyAdsPage() {
           <div style={{ background: '#fff', padding: '40px', borderRadius: '12px', textAlign: 'center', border: '1px solid #e2e8f0' }}>
             <p style={{ fontSize: '15px', color: '#475569', marginBottom: '16px' }}>ඔබගේ දැන්වීම් බැලීමට කරුණාකර Sign in වන්න.</p>
             <a
-              href="/login"
+              href="/signin"
               style={{ display: 'inline-block', background: '#0f172a', color: '#fff', padding: '10px 20px', borderRadius: '8px', textDecoration: 'none', fontWeight: 600, fontSize: '14px' }}
             >
               Sign In
@@ -201,7 +182,7 @@ export default function MyAdsPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   {ad.status === 'approved' && (
                     <a
-                      href="/"
+                      href={`/property/${ad.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{ background: '#f1f5f9', color: '#1e293b', padding: '8px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, textDecoration: 'none' }}

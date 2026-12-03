@@ -147,8 +147,9 @@ export default function Header({ user, myAdsCount = 0, onSignOut }: HeaderProps)
             </a>
           )}
 
+          {/* User Sign in වී ඇත්නම් /post-ad වෙතද, නැත්නම් /signin වෙතද යොමු කරයි */}
           <a
-            href="/post-ad"
+            href={user ? '/post-ad' : '/signin'}
             style={{
               textDecoration: 'none',
               background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',

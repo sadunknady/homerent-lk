@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import Header from '@/components/Header';
 
 const ADMIN_WHATSAPP_NUMBER = '94770000000';
 
@@ -17,6 +18,8 @@ export default function PostAdPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [myAdsCount, setMyAdsCount] = useState<number>(0);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
   // Form States
   const [title, setTitle] = useState('');
@@ -41,15 +44,65 @@ export default function PostAdPage() {
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
 
+  const fetchMyAdsCount = async (email: string) => {
+    const { count, error } = await supabase
+      .from('properties')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_email', email);
+
+    if (!error && count !== null) {
+      setMyAdsCount(count);
+    } else {
+      setMyAdsCount(0);
+    }
+  };
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user);
-      if (data.user?.email && !contactName) {
-        const namePart = data.user.email.split('@')[0];
-        setContactName(namePart.charAt(0).toUpperCase() + namePart.slice(1));
+      const currentUser = data.user;
+      if (!currentUser) {
+        // Sign in වී නොමැති නම් කෙලින්ම Sign In පිටුවට යවන්න
+        router.push('/signin');
+        return;
+      }
+
+      setUser(currentUser);
+      setCheckingAuth(false);
+
+      if (currentUser?.email) {
+        if (!contactName) {
+          const namePart = currentUser.email.split('@')[0];
+          setContactName(namePart.charAt(0).toUpperCase() + namePart.slice(1));
+        }
+        fetchMyAdsCount(currentUser.email);
       }
     });
-  }, []);
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUser = session?.user ?? null;
+      if (!currentUser) {
+        router.push('/signin');
+        return;
+      }
+      setUser(currentUser);
+      if (currentUser?.email) {
+        fetchMyAdsCount(currentUser.email);
+      } else {
+        setMyAdsCount(0);
+      }
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, [router]);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setMyAdsCount(0);
+    router.push('/signin');
+  };
 
   const updateDescriptionLine = (prefixKeyword: string, newLine: string) => {
     setDescription((prev) => {
@@ -187,60 +240,19 @@ export default function PostAdPage() {
     'ආයුබෝවන් homerent.lk! මට මගේ නිවස/දේපළ කුලියට දීමට දැන්වීමක් පළ කරගැනීමට උදව් අවශ්‍යයි.'
   )}`;
 
+  if (checkingAuth) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', color: '#475569', fontSize: '15px' }}>
+        ⏳ පරීක්ෂා කරමින් පවතී...
+      </div>
+    );
+  }
+
   return (
-    
     <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '60px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
       
-      {/* HEADER SECTION (Matched with Home Page) */}
-      <header className="site-header" style={{ background: '#0f172a', borderBottom: 'none', position: 'relative', padding: '16px 24px' }}>
-        <div className="header-container" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          
-          {/* Logo & Brand */}
-          {/* Logo & Brand */}
-          <a href="/" className="logo-area" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
-            <img 
-              src="/logo.png" 
-              alt="HomeRent.lk" 
-              style={{ height: '70px', width: 'auto', objectFit: 'contain' }} 
-            />
-          </a>
-
-          {/* Centered Brand Title & Slogan */}
-          <div style={{ textAlign: 'center', position: 'absolute', left: '50%', transform: 'translateX(-50%)' }}>
-            <h1 style={{ margin: 0, fontSize: '21px', fontWeight: 600, color: '#ffffff', letterSpacing: '-0.5px' }}>
-              HomeRent.lk
-            </h1>
-            <p style={{ margin: '2px 0 0 0', fontSize: '13px', fontWeight: 500, color: '#10b981' }}>
-              Find Your Perfect Home in Sri Lanka
-            </p>
-          </div>
-
-          {/* Right Action Buttons */}
-          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 10 }}>
-            {user && (
-              <a
-                href="/my-ads"
-                style={{ textDecoration: 'none', background: '#1e293b', color: '#60a5fa', border: '1px solid #334155', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}
-              >
-                📋 My Ads
-              </a>
-            )}
-            <a href="/" style={{ textDecoration: 'none', background: '#ffffff', color: '#0f172a', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600 }}>
-              ← මුල් පිටුවට (Home)
-            </a>
-          </div>
-        </div>
-
-        {/* Gradient Color Line at the Bottom of Header */}
-        <div style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: '3.5px',
-          background: 'linear-gradient(90deg, #10b981 0%, #3b82f6 50%, #8b5cf6 100%)'
-        }}></div>
-      </header>
+      {/* Common Reusable Header */}
+      <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
 
       {/* Main Layout */}
       <div
@@ -666,7 +678,7 @@ export default function PostAdPage() {
             <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '10px', fontSize: '13.5px', color: '#475569', lineHeight: 1.5 }}>
               <li><strong>පැහැදිලි ඡායාරූප:</strong> නිවසේ හොඳ ෆොටෝ දමන්න. ඡායාරූප ඇති දැන්වීම් වලට වැඩි ඇමතුම් ලැබේ.</li>
               <li><strong>නිවැරදි තොරතුරු:</strong> මාසික කුලිය සහ පහසුකම් නිවැරදිව තෝරන්න.</li>
-              <li><strong>Facebook ප්‍රචාරණය:</strong> අනුමත වූ පසු අපේ අපේ FB පිටුවෙත් පළ වේ.</li>
+              <li><strong>Facebook ප්‍රචාරණය:</strong> අනුමත වූ පසු අපේ අපේ පිටුවෙත් පළ වේ.</li>
             </ul>
           </div>
 
