@@ -14,16 +14,6 @@ const cityCoordinates: Record<string, { top: string; left: string }> = {
   Gampaha: { top: '62%', left: '38%' },
 };
 
-const SUPPORTED_CITIES = [
-  'Kandy',
-  'Colombo',
-  'Negombo',
-  'Galle',
-  'Kurunegala',
-  'Matara',
-  'Gampaha',
-];
-
 export default function Home() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [properties, setProperties] = useState<any[]>([]);
@@ -31,9 +21,6 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [myAdsCount, setMyAdsCount] = useState<number>(0);
   const [mounted, setMounted] = useState(false);
-
-  // Auto-detected user city state
-  const [detectedCity, setDetectedCity] = useState<string | null>(null);
 
   const searchBarRef = useRef<HTMLDivElement>(null);
 
@@ -69,35 +56,7 @@ export default function Home() {
   useEffect(() => {
     setMounted(true);
 
-    // 1. Background Geo-Location Detection (Non-blocking, zero lag)
-    const detectUserCity = async () => {
-      try {
-        const cachedCity = sessionStorage.getItem('user_detected_city');
-        if (cachedCity) {
-          setDetectedCity(cachedCity);
-          return;
-        }
-
-        const res = await fetch('https://ipapi.co/json/');
-        if (res.ok) {
-          const geoData = await res.json();
-          const rawCity = geoData.city || '';
-          const matchedCity = SUPPORTED_CITIES.find((c) =>
-            rawCity.toLowerCase().includes(c.toLowerCase())
-          );
-          if (matchedCity) {
-            setDetectedCity(matchedCity);
-            sessionStorage.setItem('user_detected_city', matchedCity);
-          }
-        }
-      } catch {
-        // Ignore network/adblocker errors silently so page never slows down
-      }
-    };
-
-    detectUserCity();
-
-    // 2. Auth State
+    // Auth State
     supabase.auth.getUser().then(({ data }) => {
       const currentUser = data.user;
       setUser(currentUser);
@@ -123,7 +82,7 @@ export default function Home() {
     };
     document.addEventListener('mousedown', handleClickOutside);
 
-    // 3. Fetch Approved Properties
+    // Fetch Approved Properties
     const fetchProperties = async () => {
       setLoading(true);
       const { data, error } = await supabase
@@ -197,16 +156,6 @@ export default function Home() {
     .sort((a, b) => {
       if (sortBy === 'Lowest Price') return a.price - b.price;
       if (sortBy === 'Highest Price') return b.price - a.price;
-
-      // Smart Location Priority: When viewing "All Sri Lanka" with Popular sort,
-      // bring ads from the user's detected city to the very top!
-      if (location === 'All Sri Lanka' && detectedCity) {
-        const aMatches = a.city?.toLowerCase() === detectedCity.toLowerCase();
-        const bMatches = b.city?.toLowerCase() === detectedCity.toLowerCase();
-        if (aMatches && !bMatches) return -1;
-        if (!aMatches && bMatches) return 1;
-      }
-
       return 0;
     });
 
@@ -271,11 +220,11 @@ export default function Home() {
       {/* 1. Common Reusable Header */}
       <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
 
-      {/* 2. Top Search Bar */}
+      {/* 2. Top Search Bar (Clean without duplicate Location dropdown) */}
       <div className="bayut-search-section" ref={searchBarRef} style={{ padding: '12px 0' }}>
         <div className="bayut-search-container">
           {/* Purpose */}
-          <div className="dropdown-wrapper" style={{ maxWidth: '140px' }}>
+          <div className="dropdown-wrapper" style={{ maxWidth: '160px' }}>
             <div
               className={`dropdown-trigger ${openMenu === 'purpose' ? 'active' : ''}`}
               onClick={() => toggleMenu('purpose')}
@@ -300,49 +249,6 @@ export default function Home() {
                     >
                       <span>{item}</span>
                       {purpose === item && <span>✓</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Location */}
-          <div className="dropdown-wrapper">
-            <div
-              className={`dropdown-trigger ${openMenu === 'location' ? 'active' : ''}`}
-              onClick={() => toggleMenu('location')}
-            >
-              <div className="trigger-text">
-                <span className="label">Location</span>
-                <span className="value">{location}</span>
-              </div>
-              <span className="chevron-icon">▼</span>
-            </div>
-            {openMenu === 'location' && (
-              <div className="dropdown-popup">
-                <p className="popup-section-title">Select City</p>
-                <div className="popup-option-list">
-                  {[
-                    'All Sri Lanka',
-                    'Kandy',
-                    'Colombo',
-                    'Negombo',
-                    'Galle',
-                    'Kurunegala',
-                    'Matara',
-                    'Gampaha',
-                  ].map((city) => (
-                    <div
-                      key={city}
-                      className={`option-item ${location === city ? 'selected' : ''}`}
-                      onClick={() => {
-                        setLocation(city);
-                        setOpenMenu(null);
-                      }}
-                    >
-                      <span>{city}</span>
-                      {location === city && <span>✓</span>}
                     </div>
                   ))}
                 </div>
@@ -496,8 +402,34 @@ export default function Home() {
         </div>
       </div>
 
+      {/* Quick City Filter Bar */}
+      <div style={{ maxWidth: '1280px', margin: '10px auto 0 auto', padding: '0 20px' }}>
+        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px' }}>
+          {['All Sri Lanka', 'Kandy', 'Colombo', 'Negombo', 'Galle', 'Kurunegala', 'Matara', 'Gampaha'].map((cityName) => (
+            <button
+              key={cityName}
+              onClick={() => setLocation(cityName)}
+              style={{
+                padding: '6px 14px',
+                fontSize: '13px',
+                borderRadius: '20px',
+                border: location === cityName ? '1px solid #059669' : '1px solid #cbd5e1',
+                backgroundColor: location === cityName ? '#059669' : '#ffffff',
+                color: location === cityName ? '#ffffff' : '#475569',
+                cursor: 'pointer',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                transition: 'all 0.2s',
+              }}
+            >
+              {cityName === 'All Sri Lanka' ? '📍 All Sri Lanka' : cityName}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* 3. Main 3+1 Column Portal Layout */}
-      <main className="main-content" style={{ maxWidth: '1280px', margin: '16px auto 20px auto', padding: '0 20px' }}>
+      <main className="main-content" style={{ maxWidth: '1280px', margin: '14px auto 20px auto', padding: '0 20px' }}>
         <div className="main-portal-grid">
           {/* LEFT 3 COLUMNS: Filters + Results + Properties */}
           <div>
@@ -612,36 +544,9 @@ export default function Home() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '8px',
-                marginBottom: '14px',
-              }}
-            >
-              <p className="results-info" style={{ fontSize: '14.5px', fontWeight: 600, color: '#334155', margin: 0 }}>
-                Properties for Rent in {location} ({filteredProperties.length} results)
-              </p>
-
-              {location === 'All Sri Lanka' && detectedCity && (
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: '#065f46',
-                    backgroundColor: '#d1fae5',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    border: '1px solid #a7f3d0',
-                  }}
-                >
-                  📍 {detectedCity} ප්‍රදේශයේ දැන්වීම් මුලින්ම පෙන්වයි
-                </span>
-              )}
-            </div>
+            <p className="results-info" style={{ fontSize: '14.5px', fontWeight: 600, color: '#334155', marginBottom: '14px' }}>
+              Properties for Rent in {location} ({filteredProperties.length} results)
+            </p>
 
             {loading ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
