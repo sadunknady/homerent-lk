@@ -14,6 +14,16 @@ const cityCoordinates: Record<string, { top: string; left: string }> = {
   Gampaha: { top: '62%', left: '38%' },
 };
 
+const SUPPORTED_CITIES = [
+  'Kandy',
+  'Colombo',
+  'Negombo',
+  'Galle',
+  'Kurunegala',
+  'Matara',
+  'Gampaha',
+];
+
 export default function Home() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [properties, setProperties] = useState<any[]>([]);
@@ -21,6 +31,9 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [myAdsCount, setMyAdsCount] = useState<number>(0);
   const [mounted, setMounted] = useState(false);
+
+  // Auto-detected user city state
+  const [detectedCity, setDetectedCity] = useState<string | null>(null);
 
   const searchBarRef = useRef<HTMLDivElement>(null);
 
@@ -56,6 +69,35 @@ export default function Home() {
   useEffect(() => {
     setMounted(true);
 
+    // 1. Background Geo-Location Detection (Non-blocking, zero lag)
+    const detectUserCity = async () => {
+      try {
+        const cachedCity = sessionStorage.getItem('user_detected_city');
+        if (cachedCity) {
+          setDetectedCity(cachedCity);
+          return;
+        }
+
+        const res = await fetch('https://ipapi.co/json/');
+        if (res.ok) {
+          const geoData = await res.json();
+          const rawCity = geoData.city || '';
+          const matchedCity = SUPPORTED_CITIES.find((c) =>
+            rawCity.toLowerCase().includes(c.toLowerCase())
+          );
+          if (matchedCity) {
+            setDetectedCity(matchedCity);
+            sessionStorage.setItem('user_detected_city', matchedCity);
+          }
+        }
+      } catch {
+        // Ignore network/adblocker errors silently so page never slows down
+      }
+    };
+
+    detectUserCity();
+
+    // 2. Auth State
     supabase.auth.getUser().then(({ data }) => {
       const currentUser = data.user;
       setUser(currentUser);
@@ -81,6 +123,7 @@ export default function Home() {
     };
     document.addEventListener('mousedown', handleClickOutside);
 
+    // 3. Fetch Approved Properties
     const fetchProperties = async () => {
       setLoading(true);
       const { data, error } = await supabase
@@ -154,6 +197,16 @@ export default function Home() {
     .sort((a, b) => {
       if (sortBy === 'Lowest Price') return a.price - b.price;
       if (sortBy === 'Highest Price') return b.price - a.price;
+
+      // Smart Location Priority: When viewing "All Sri Lanka" with Popular sort,
+      // bring ads from the user's detected city to the very top!
+      if (location === 'All Sri Lanka' && detectedCity) {
+        const aMatches = a.city?.toLowerCase() === detectedCity.toLowerCase();
+        const bMatches = b.city?.toLowerCase() === detectedCity.toLowerCase();
+        if (aMatches && !bMatches) return -1;
+        if (!aMatches && bMatches) return 1;
+      }
+
       return 0;
     });
 
@@ -559,9 +612,36 @@ export default function Home() {
               </div>
             </div>
 
-            <p className="results-info" style={{ fontSize: '14.5px', fontWeight: 600, color: '#334155', marginBottom: '14px' }}>
-              Properties for Rent in {location} ({filteredProperties.length} results)
-            </p>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '8px',
+                marginBottom: '14px',
+              }}
+            >
+              <p className="results-info" style={{ fontSize: '14.5px', fontWeight: 600, color: '#334155', margin: 0 }}>
+                Properties for Rent in {location} ({filteredProperties.length} results)
+              </p>
+
+              {location === 'All Sri Lanka' && detectedCity && (
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#065f46',
+                    backgroundColor: '#d1fae5',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    border: '1px solid #a7f3d0',
+                  }}
+                >
+                  📍 {detectedCity} ප්‍රදේශයේ දැන්වීම් මුලින්ම පෙන්වයි
+                </span>
+              )}
+            </div>
 
             {loading ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
@@ -582,7 +662,7 @@ export default function Home() {
                   Be the first to list a property in this category or reset your filters.
                 </p>
                 <a
-                  href="/post-ad"
+                  href={user ? '/post-ad' : '/signin'}
                   style={{
                     textDecoration: 'none',
                     backgroundColor: '#059669',
@@ -785,7 +865,7 @@ export default function Home() {
                   HomeRent.lk හරහා කිසිදු මුදලක් අය නොකර (Free) ඔබේ දැන්වීම අදම පළ කරන්න!
                 </p>
                 <a
-                  href="/post-ad"
+                  href={user ? '/post-ad' : '/signin'}
                   style={{
                     backgroundColor: '#ffffff',
                     color: '#047857',
