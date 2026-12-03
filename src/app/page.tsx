@@ -203,19 +203,7 @@ export default function Home() {
       `}</style>
 
       {/* 0. Testing Banner */}
-      <div
-        style={{
-          backgroundColor: '#1e293b',
-          color: '#fcd34d',
-          fontSize: '13px',
-          padding: '6px 16px',
-          textAlign: 'center',
-          fontWeight: 500,
-          borderBottom: '1px solid #334155',
-        }}
-      >
-        🚧 HomeRent.lk වෙබ් අඩවිය මේ දිනවල යාවත්කාලීන (Testing) කරමින් පවතී — ඉතා ඉක්මනින් සම්පූර්ණ සේවාවන් සමඟින් ඔබ වෙත!
-      </div>
+      
 
       {/* 1. Common Reusable Header */}
       <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
