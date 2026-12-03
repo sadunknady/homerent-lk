@@ -2,13 +2,70 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ 
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"], // අවශ්‍ය font weights පමණක් තෝරා ගැනීම
-});
+const inter = Inter({ subsets: ["latin"] });
 
-
-
+export const metadata: Metadata = {
+  metadataBase: new URL("https://homerent.lk"),
+  title: {
+    default: "HomeRent.lk - Houses, Annexes & Apartments for Rent in Sri Lanka",
+    template: "%s | HomeRent.lk",
+  },
+  description:
+    "Find the best houses, annexes, apartments, rooms, and commercial properties for rent in Sri Lanka. Browse verified rental listings in Colombo, Kandy, Nugegoda, Maharagama, Gampaha, and islandwide on HomeRent.lk.",
+  keywords: [
+    "house for rent in sri lanka",
+    "annex for rent in sri lanka",
+    "apartment for rent colombo",
+    "house for rent in kandy",
+    "boarding places in sri lanka",
+    "rooms for rent",
+    "rental properties sri lanka",
+    "homerent.lk",
+    "lanka rent",
+    "property rent sri lanka",
+  ],
+  authors: [{ name: "HomeRent.lk" }],
+  creator: "HomeRent.lk",
+  publisher: "HomeRent.lk",
+  alternates: {
+    canonical: "https://homerent.lk",
+  },
+  openGraph: {
+    title: "HomeRent.lk - Find Your Perfect Home in Sri Lanka",
+    description:
+      "Browse houses, annexes, and apartments for rent across Sri Lanka. Post your property ad for free!",
+    url: "https://homerent.lk",
+    siteName: "HomeRent.lk",
+    images: [
+      {
+        url: "/logo.png",
+        width: 800,
+        height: 600,
+        alt: "HomeRent.lk - Sri Lanka Property Rentals",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "HomeRent.lk - Houses & Annexes for Rent in Sri Lanka",
+    description:
+      "Find rental properties across Sri Lanka or post your rental ad for free.",
+    images: ["/logo.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+};
 
 export default function RootLayout({
   children,
@@ -16,22 +73,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.className}>
+    <html lang="en" className={inter.className} suppressHydrationWarning={true}>
       <body suppressHydrationWarning={true} style={{ margin: 0, padding: 0 }}>
         {children}
       </body>
     </html>
   );
 }
-
-
-
-export const metadata = {
-  title: 'HomeRent.lk - Find Your Perfect Home in Sri Lanka',
-  description: 'Sri Lanka Real Estate and Property Rental Portal',
-  icons: {
-    icon: '/logo1.png',
-    shortcut: '/logo.png',
-    apple: '/logo.png',
-  },
-};

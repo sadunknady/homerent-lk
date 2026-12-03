@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import Header from '@/components/Header';
 
 export default function SignInPage() {
   const [isSignUp, setIsSignUp] = useState(false);
@@ -86,22 +87,9 @@ export default function SignInPage() {
   };
 
   return (
-    <div>
-      {/* Header */}
-      <header className="site-header">
-        <div className="header-container">
-          <a href="/" className="logo-area" style={{ textDecoration: 'none' }}>
-            <div className="logo-box">L</div>
-            <div className="logo-text">
-              Lanka<span>Rent</span>
-            </div>
-          </a>
-
-          <div className="header-actions">
-            <a href="/" className="btn-cancel">← Back to Home</a>
-          </div>
-        </div>
-      </header>
+    <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
+      {/* Common Reusable Header */}
+      <Header />
 
       {/* Auth Form Section */}
       <div className="auth-page-wrapper">

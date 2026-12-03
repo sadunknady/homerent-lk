@@ -1,4 +1,5 @@
 'use client';
+
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -98,12 +99,10 @@ export default function PostAdPage() {
     });
   };
 
-// ඡායාරූප තෝරාගත් විට කලින් තිබූ ඒවාට අමතරව අලුත් ඒවා එකතු කිරීම
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const selectedFiles = Array.from(e.target.files);
     
-    // එකපාර හෝ වරින් වර දමන ෆොටෝ එකතු කර උපරිම 5කට සීමා කිරීම
     setImageFiles((prev) => {
       const combined = [...prev, ...selectedFiles];
       return combined.slice(0, 5);
@@ -115,7 +114,6 @@ export default function PostAdPage() {
       return combinedPreviews.slice(0, 5);
     });
 
-    // නැවත වරක් එම ෆොටෝම තෝරාගත් විට OnChange trigger වීමට input value එක clear කිරීම
     e.target.value = '';
   };
 
@@ -132,7 +130,6 @@ export default function PostAdPage() {
       const { data: { user: currentUser } } = await supabase.auth.getUser();
       const uploadedImageUrls: string[] = [];
 
-      // 1. Property Images Upload
       for (const file of imageFiles) {
         const fileExt = file.name.split('.').pop();
         const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
@@ -151,7 +148,6 @@ export default function PostAdPage() {
         uploadedImageUrls.push(publicUrlData.publicUrl);
       }
 
-      // 2. Insert Property Data (Owner Avatar removed)
       const propertyData = {
         title,
         prop_type: propType,
@@ -192,36 +188,58 @@ export default function PostAdPage() {
   )}`;
 
   return (
-    <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '60px' }}>
-      {/* Header */}
-      <header className="site-header">
-        <div className="header-container">
-          <a href="/" className="logo-area" style={{ textDecoration: 'none' }}>
+    
+    <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '60px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      
+      {/* HEADER SECTION (Matched with Home Page) */}
+      <header className="site-header" style={{ background: '#0f172a', borderBottom: 'none', position: 'relative', padding: '16px 24px' }}>
+        <div className="header-container" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          
+          {/* Logo & Brand */}
+          {/* Logo & Brand */}
+          <a href="/" className="logo-area" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
             <img 
               src="/logo.png" 
               alt="HomeRent.lk" 
-              style={{ height: '36px', width: 'auto', objectFit: 'contain' }} 
+              style={{ height: '70px', width: 'auto', objectFit: 'contain' }} 
             />
-            <div className="logo-text">
-              HomeRent<span>.lk</span>
-            </div>
           </a>
 
-          <div className="header-actions">
+          {/* Centered Brand Title & Slogan */}
+          <div style={{ textAlign: 'center', position: 'absolute', left: '50%', transform: 'translateX(-50%)' }}>
+            <h1 style={{ margin: 0, fontSize: '21px', fontWeight: 600, color: '#ffffff', letterSpacing: '-0.5px' }}>
+              HomeRent.lk
+            </h1>
+            <p style={{ margin: '2px 0 0 0', fontSize: '13px', fontWeight: 500, color: '#10b981' }}>
+              Find Your Perfect Home in Sri Lanka
+            </p>
+          </div>
+
+          {/* Right Action Buttons */}
+          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 10 }}>
             {user && (
               <a
                 href="/my-ads"
-                className="btn-signin"
-                style={{ textDecoration: 'none', background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe' }}
+                style={{ textDecoration: 'none', background: '#1e293b', color: '#60a5fa', border: '1px solid #334155', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}
               >
                 📋 My Ads
               </a>
             )}
-            <a href="/" className="btn-cancel" style={{ textDecoration: 'none' }}>
+            <a href="/" style={{ textDecoration: 'none', background: '#ffffff', color: '#0f172a', padding: '8px 14px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 600 }}>
               ← මුල් පිටුවට (Home)
             </a>
           </div>
         </div>
+
+        {/* Gradient Color Line at the Bottom of Header */}
+        <div style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: '3.5px',
+          background: 'linear-gradient(90deg, #10b981 0%, #3b82f6 50%, #8b5cf6 100%)'
+        }}></div>
       </header>
 
       {/* Main Layout */}
@@ -648,7 +666,7 @@ export default function PostAdPage() {
             <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '10px', fontSize: '13.5px', color: '#475569', lineHeight: 1.5 }}>
               <li><strong>පැහැදිලි ඡායාරූප:</strong> නිවසේ හොඳ ෆොටෝ දමන්න. ඡායාරූප ඇති දැන්වීම් වලට වැඩි ඇමතුම් ලැබේ.</li>
               <li><strong>නිවැරදි තොරතුරු:</strong> මාසික කුලිය සහ පහසුකම් නිවැරදිව තෝරන්න.</li>
-              <li><strong>Facebook ප්‍රචාරණය:</strong> අනුමත වූ පසු අපේ FB පිටුවෙත් පළ වේ.</li>
+              <li><strong>Facebook ප්‍රචාරණය:</strong> අනුමත වූ පසු අපේ අපේ FB පිටුවෙත් පළ වේ.</li>
             </ul>
           </div>
 

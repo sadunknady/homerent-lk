@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import Header from '@/components/Header';
 
 export default function PropertyDetailPage() {
   const params = useParams();
@@ -13,6 +14,54 @@ export default function PropertyDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showFullNumber, setShowFullNumber] = useState(false);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+
+  // User & My Ads Count for Common Header
+  const [user, setUser] = useState<any>(null);
+  const [myAdsCount, setMyAdsCount] = useState<number>(0);
+
+  const fetchMyAdsCount = async (email: string) => {
+    const { count, error } = await supabase
+      .from('properties')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_email', email);
+
+    if (!error && count !== null) {
+      setMyAdsCount(count);
+    } else {
+      setMyAdsCount(0);
+    }
+  };
+
+  useEffect(() => {
+    // Check logged-in user for Header
+    supabase.auth.getUser().then(({ data }) => {
+      const currentUser = data.user;
+      setUser(currentUser);
+      if (currentUser?.email) {
+        fetchMyAdsCount(currentUser.email);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser?.email) {
+        fetchMyAdsCount(currentUser.email);
+      } else {
+        setMyAdsCount(0);
+      }
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setMyAdsCount(0);
+  };
 
   useEffect(() => {
     if (!propertyId) return;
@@ -27,7 +76,7 @@ export default function PropertyDetailPage() {
           .from('properties')
           .select('*')
           .eq('id', propertyId)
-          .maybeSingle(); // single වෙනුවට maybeSingle පාවිච්චි කිරීමෙන් error එකක් එන එක වළක්වාගත හැක
+          .maybeSingle();
 
         if (isMounted) {
           if (!error && data) {
@@ -66,33 +115,39 @@ export default function PropertyDetailPage() {
 
   if (loading) {
     return (
-      <div style={{ textAlign: 'center', padding: '120px 20px', color: '#64748b', fontFamily: 'sans-serif' }}>
-        <div style={{ fontSize: '18px', fontWeight: 600, marginBottom: '8px' }}>Loading property details...</div>
+      <div style={{ background: '#f8fafc', minHeight: '100vh' }}>
+        <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
+        <div style={{ textAlign: 'center', padding: '120px 20px', color: '#64748b', fontFamily: 'sans-serif' }}>
+          <div style={{ fontSize: '18px', fontWeight: 600, marginBottom: '8px' }}>Loading property details...</div>
+        </div>
       </div>
     );
   }
 
   if (!property) {
     return (
-      <div style={{ textAlign: 'center', padding: '100px 20px', fontFamily: 'sans-serif' }}>
-        <h2 style={{ color: '#0f172a', marginBottom: '12px' }}>Property Not Found</h2>
-        <p style={{ color: '#64748b', marginBottom: '20px' }}>
-          The property you are looking for does not exist.
-        </p>
-        <button
-          onClick={() => router.push('/')}
-          style={{
-            background: '#10b981',
-            color: '#fff',
-            border: 'none',
-            padding: '10px 20px',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            fontWeight: 600,
-          }}
-        >
-          ← Back to Home
-        </button>
+      <div style={{ background: '#f8fafc', minHeight: '100vh' }}>
+        <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
+        <div style={{ textAlign: 'center', padding: '100px 20px', fontFamily: 'sans-serif' }}>
+          <h2 style={{ color: '#0f172a', marginBottom: '12px' }}>Property Not Found</h2>
+          <p style={{ color: '#64748b', marginBottom: '20px' }}>
+            The property you are looking for does not exist.
+          </p>
+          <button
+            onClick={() => router.push('/')}
+            style={{
+              background: '#10b981',
+              color: '#fff',
+              border: 'none',
+              padding: '10px 20px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              fontWeight: 600,
+            }}
+          >
+            ← Back to Home
+          </button>
+        </div>
       </div>
     );
   }
@@ -108,36 +163,47 @@ export default function PropertyDetailPage() {
 
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '60px' }}>
-      {/* Header */}
-      <header className="site-header">
-        <div className="header-container">
-          <a href="/" className="logo-area" style={{ textDecoration: 'none' }}>
-            <div className="logo-box">L</div>
-            <div className="logo-text">
-              Lanka<span>Rent</span>
-            </div>
-          </a>
-          <a href="/" className="btn-cancel" style={{ textDecoration: 'none' }}>
-            ← Back to All Properties
-          </a>
-        </div>
-      </header>
+      {/* Common Reusable Header */}
+      <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
 
       {/* Main Content */}
       <div style={{ maxWidth: '1200px', margin: '24px auto', padding: '0 20px' }}>
-        {/* Breadcrumb */}
+        {/* Breadcrumb & Back Link */}
         <div
           style={{
-            fontSize: '12.5px',
-            color: '#64748b',
-            marginBottom: '16px',
             display: 'flex',
-            gap: '8px',
+            justifyContent: 'space-between',
             alignItems: 'center',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+            gap: '10px',
           }}
         >
-          <span>Home</span> &gt; <span>{property.city || 'Colombo'}</span> &gt;{' '}
-          <strong style={{ color: '#0f172a' }}>{property.prop_type || 'Property'}</strong>
+          <div
+            style={{
+              fontSize: '12.5px',
+              color: '#64748b',
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'center',
+            }}
+          >
+            <a href="/" style={{ color: '#64748b', textDecoration: 'none' }}>Home</a> &gt;{' '}
+            <span>{property.city || 'Colombo'}</span> &gt;{' '}
+            <strong style={{ color: '#0f172a' }}>{property.prop_type || 'Property'}</strong>
+          </div>
+
+          <a
+            href="/"
+            style={{
+              textDecoration: 'none',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: '#059669',
+            }}
+          >
+            ← Back to All Properties
+          </a>
         </div>
 
         {/* --- PHOTO GRID (Bayut Style) --- */}
