@@ -114,8 +114,8 @@ export default function Home() {
 
           // Agent කෙනෙක්දැයි පරීක්ෂා කිරීම (agent_code මඟින් හෝ agents table එකේ email එක මැච් වීමෙන්)
           const matchedAgent = 
-            (item.agent_code && approvedAgentsMap.get(item.agent_code)) || 
-            agentsData?.find((ag) => ag.email === item.user_email);
+        (item.agent_code && approvedAgentsMap.get(item.agent_code)) || 
+           agentsData?.find((ag) => ag.email === item.user_email);
 
           return {
             ...item,

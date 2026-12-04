@@ -15,10 +15,13 @@ export default function AdminDashboard() {
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
-  // Ads States (Pending & Approved)
-  const [activeTab, setActiveTab] = useState<'pending' | 'approved'>('pending');
+  // Dashboard Tabs ('pending' | 'approved' | 'agents')
+  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'agents'>('pending');
+  
+  // Ads & Agents States
   const [ads, setAds] = useState<any[]>([]);
-  const [loadingAds, setLoadingAds] = useState(false);
+  const [agents, setAgents] = useState<any[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,23 +37,34 @@ export default function AdminDashboard() {
     return () => authListener.subscription.unsubscribe();
   }, []);
 
-  const fetchAds = async (statusFilter: 'pending' | 'approved') => {
-    setLoadingAds(true);
-    const { data, error } = await supabase
-      .from('properties')
-      .select('*')
-      .eq('status', statusFilter)
-      .order('created_at', { ascending: false });
+  const fetchData = async (tab: 'pending' | 'approved' | 'agents') => {
+    setLoadingData(true);
+    if (tab === 'agents') {
+      const { data, error } = await supabase
+        .from('agents')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    if (!error && data) {
-      setAds(data);
+      if (!error && data) {
+        setAgents(data);
+      }
+    } else {
+      const { data, error } = await supabase
+        .from('properties')
+        .select('*')
+        .eq('status', tab)
+        .order('created_at', { ascending: false });
+
+      if (!error && data) {
+        setAds(data);
+      }
     }
-    setLoadingAds(false);
+    setLoadingData(false);
   };
 
   useEffect(() => {
     if (user && user.email === ADMIN_EMAIL) {
-      fetchAds(activeTab);
+      fetchData(activeTab);
     }
   }, [user, activeTab]);
 
@@ -75,7 +89,7 @@ export default function AdminDashboard() {
     setUser(null);
   };
 
-  const handleApprove = async (ad: any) => {
+  const handleApproveAd = async (ad: any) => {
     setProcessingId(ad.id);
     try {
       const { error } = await supabase
@@ -88,7 +102,7 @@ export default function AdminDashboard() {
       await postToFacebookPage(ad);
 
       alert('✅ Ad Approved & Posted to Facebook!');
-      fetchAds(activeTab);
+      fetchData(activeTab);
     } catch (err: any) {
       alert('Error: ' + err.message);
     } finally {
@@ -96,16 +110,55 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteAd = async (id: string) => {
     if (!confirm('Are you sure you want to permanently delete this advertisement?')) return;
     setProcessingId(id);
     try {
       const { error } = await supabase.from('properties').delete().eq('id', id);
       if (error) throw error;
       alert('🗑️ Advertisement deleted successfully!');
-      fetchAds(activeTab);
+      fetchData(activeTab);
     } catch (err: any) {
       alert('Error: ' + err.message);
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  // Partner Agent Approval / Management Handlers
+  const handleApproveAgent = async (agentId: string, fullName: string) => {
+    setProcessingId(agentId);
+    try {
+      // Generate a unique agent code like HR-AGT-1042
+      const randomNum = Math.floor(1000 + Math.random() * 9000);
+      const agentCode = `HR-AGT-${randomNum}`;
+
+      const { error } = await supabase
+        .from('agents')
+        .update({ status: 'approved', agent_code: agentCode })
+        .eq('id', agentId);
+
+      if (error) throw error;
+
+      alert(`✅ Agent "${fullName}" approved successfully! Generated Code: ${agentCode}`);
+      fetchData('agents');
+    } catch (err: any) {
+      alert('Error approving agent: ' + err.message);
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleDeleteAgent = async (agentId: string) => {
+    if (!confirm('Are you sure you want to remove this agent registration?')) return;
+    setProcessingId(agentId);
+    try {
+      const { error } = await supabase.from('agents').delete().eq('id', agentId);
+      if (error) throw error;
+      alert('🗑️ Agent record deleted successfully!');
+      fetchData('agents');
+    } catch (err: any) {
+      alert('Error deleting agent: ' + err.message);
     } finally {
       setProcessingId(null);
     }
@@ -135,23 +188,25 @@ export default function AdminDashboard() {
           )}
 
           <form onSubmit={handleAdminLogin}>
-            <div className="form-group">
-              <label className="form-label">Admin Email</label>
+            <div className="form-group" style={{ marginBottom: '16px' }}>
+              <label className="form-label" style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>Admin Email</label>
               <input
                 type="email"
                 className="form-input"
-                placeholder="admin@homerent.lk.com"
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                placeholder="admin@homerent.lk"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Password</label>
+            <div className="form-group" style={{ marginBottom: '20px' }}>
+              <label className="form-label" style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>Password</label>
               <input
                 type="password"
                 className="form-input"
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -159,7 +214,7 @@ export default function AdminDashboard() {
               />
             </div>
 
-            <button type="submit" className="btn-submit-ad" style={{ width: '100%', marginTop: '8px' }} disabled={loggingIn}>
+            <button type="submit" className="btn-submit-ad" style={{ width: '100%', padding: '12px', background: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer' }} disabled={loggingIn}>
               {loggingIn ? 'Signing In...' : 'Sign In to Admin'}
             </button>
           </form>
@@ -183,26 +238,26 @@ export default function AdminDashboard() {
             The account <strong>{user.email}</strong> does not have administrator privileges.
           </p>
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-            <button onClick={handleLogout} className="btn-cancel" style={{ cursor: 'pointer' }}>Sign Out</button>
-            <a href="/" className="btn-submit-ad" style={{ textDecoration: 'none' }}>Go Home</a>
+            <button onClick={handleLogout} style={{ padding: '8px 16px', borderRadius: '8px', background: '#fff', border: '1px solid #cbd5e1', cursor: 'pointer' }}>Sign Out</button>
+            <a href="/" style={{ padding: '8px 16px', borderRadius: '8px', background: '#0f172a', color: '#fff', textDecoration: 'none' }}>Go Home</a>
           </div>
         </div>
       </div>
     );
   }
 
-  // 3. Admin Dashboard with Tabs (Pending & Live Ads)
+  // 3. Admin Dashboard with Tabs (Pending Ads, Live Ads, Partner Agents)
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '30px 20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '24px', color: '#0f172a' }}>🛡️ homerent.lk Admin Panel</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '14px' }}>
-            Manage pending approvals and live advertisements
+            Manage pending approvals, live advertisements, and partner agents
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <a href="/" className="btn-cancel" style={{ textDecoration: 'none' }}>← Back to Site</a>
+          <a href="/" style={{ padding: '8px 16px', borderRadius: '8px', background: '#f1f5f9', color: '#475569', textDecoration: 'none', display: 'flex', alignItems: 'center', fontWeight: 600, fontSize: '13.5px' }}>← Back to Site</a>
           <button
             onClick={handleLogout}
             style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '8px 16px', borderRadius: '8px', fontWeight: 600, cursor: 'pointer' }}
@@ -213,7 +268,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Filter Tabs */}
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '24px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '24px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', flexWrap: 'wrap' }}>
         <button
           onClick={() => setActiveTab('pending')}
           style={{
@@ -226,7 +281,7 @@ export default function AdminDashboard() {
             color: activeTab === 'pending' ? '#ffffff' : '#475569',
           }}
         >
-          ⏳ Pending Approval
+          ⏳ Pending Ads
         </button>
         <button
           onClick={() => setActiveTab('approved')}
@@ -242,70 +297,92 @@ export default function AdminDashboard() {
         >
           ✅ Live Ads on Website
         </button>
+        <button
+          onClick={() => setActiveTab('agents')}
+          style={{
+            padding: '10px 18px',
+            borderRadius: '8px',
+            border: 'none',
+            fontWeight: 600,
+            cursor: 'pointer',
+            background: activeTab === 'agents' ? '#2563eb' : '#f1f5f9',
+            color: activeTab === 'agents' ? '#ffffff' : '#475569',
+          }}
+        >
+          👥 Partner Agents
+        </button>
       </div>
 
-      {loadingAds ? (
-        <p>Loading advertisements...</p>
-      ) : ads.length === 0 ? (
-        <div style={{ background: '#f8fafc', padding: '40px', borderRadius: '12px', textAlign: 'center', border: '1px solid #e2e8f0' }}>
-          <div style={{ fontSize: '32px', marginBottom: '8px' }}>✨</div>
-          <h3 style={{ margin: 0, color: '#334155' }}>
-            {activeTab === 'pending' ? 'No Pending Ads' : 'No Live Ads Found'}
-          </h3>
-          <p style={{ color: '#64748b', fontSize: '14px' }}>
-            {activeTab === 'pending'
-              ? 'All submitted advertisements have been reviewed.'
-              : 'There are currently no approved advertisements live on the site.'}
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {ads.map((ad) => (
-            <div key={ad.id} style={{
-              display: 'flex',
-              gap: '20px',
-              background: '#fff',
-              padding: '20px',
-              borderRadius: '12px',
-              border: '1px solid #e2e8f0',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              alignItems: 'center',
-              flexWrap: 'wrap'
-            }}>
-              <img
-                src={ad.images?.[0]}
-                alt={ad.title}
-                style={{ width: '160px', height: '120px', objectFit: 'cover', borderRadius: '8px' }}
-              />
-              <div style={{ flex: 1, minWidth: '250px' }}>
-                {ad.status === 'pending' ? (
-                  <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
-                    PENDING REVIEW
-                  </span>
-                ) : (
-                  <span style={{ background: '#d1fae5', color: '#065f46', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
-                    LIVE ON SITE
-                  </span>
-                )}
-                <h3 style={{ margin: '8px 0 4px', fontSize: '18px', color: '#0f172a' }}>{ad.title}</h3>
-                <p style={{ margin: '0 0 6px', fontSize: '14px', color: '#475569' }}>
-                  📍 {ad.address}, {ad.city} • 🏡 {ad.prop_type} ({ad.furnishing})
-                </p>
-                <p style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#059669' }}>
-                  Rs. {Number(ad.price).toLocaleString()} / month
-                </p>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
-                  👤 {ad.contact_name} | 📞 {ad.contact_phone}
-                </p>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {ad.status === 'pending' && (
+      {loadingData ? (
+        <p style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Loading records...</p>
+      ) : activeTab === 'agents' ? (
+        /* AGENTS MANAGEMENT TAB */
+        agents.length === 0 ? (
+          <div style={{ background: '#f8fafc', padding: '40px', borderRadius: '12px', textAlign: 'center', border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: '32px', marginBottom: '8px' }}>👤</div>
+            <h3 style={{ margin: 0, color: '#334155' }}>No Partner Agents Found</h3>
+            <p style={{ color: '#64748b', fontSize: '14px' }}>No agents have registered yet.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: '16px' }}>
+            {agents.map((ag) => (
+              <div key={ag.id} style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                background: '#fff',
+                padding: '20px',
+                borderRadius: '12px',
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '16px'
+              }}>
+                <div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
+                    {ag.status === 'approved' ? (
+                      <span style={{ background: '#d1fae5', color: '#065f46', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
+                        APPROVED ({ag.agent_code || 'No Code'})
+                      </span>
+                    ) : (
+                      <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
+                        PENDING APPROVAL
+                      </span>
+                    )}
+                    <span style={{ fontSize: '12px', color: '#64748b' }}>District: <strong>{ag.district}</strong></span>
+                  </div>
+                  <h3 style={{ margin: '0 0 4px', fontSize: '18px', color: '#0f172a' }}>{ag.full_name}</h3>
+                  <p style={{ margin: '0 0 4px', fontSize: '14px', color: '#475569' }}>
+                    🏢 Agency: <strong>{ag.agency_name || 'Independent'}</strong>
+                  </p>
+                  <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
+                    📧 {ag.email} • 📞 {ag.phone} {ag.whatsapp ? `• 📱 WhatsApp: ${ag.whatsapp}` : ''}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {ag.status !== 'approved' && (
+                    <button
+                      onClick={() => handleApproveAgent(ag.id, ag.full_name)}
+                      disabled={processingId === ag.id}
+                      style={{
+                        background: '#059669',
+                        color: '#fff',
+                        border: 'none',
+                        padding: '10px 16px',
+                        borderRadius: '8px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {processingId === ag.id ? 'Approving...' : '✅ Approve Agent'}
+                    </button>
+                  )}
                   <button
-                    onClick={() => handleApprove(ad)}
-                    disabled={processingId === ad.id}
+                    onClick={() => handleDeleteAgent(ag.id)}
+                    disabled={processingId === ag.id}
                     style={{
-                      background: '#059669',
-                      color: '#fff',
+                      background: '#fee2e2',
+                      color: '#b91c1c',
                       border: 'none',
                       padding: '10px 16px',
                       borderRadius: '8px',
@@ -313,28 +390,105 @@ export default function AdminDashboard() {
                       cursor: 'pointer'
                     }}
                   >
-                    {processingId === ad.id ? 'Processing...' : '✅ Approve & Post to FB'}
+                    {processingId === ag.id ? 'Deleting...' : '🗑️ Remove'}
                   </button>
-                )}
-                <button
-                  onClick={() => handleDelete(ad.id)}
-                  disabled={processingId === ad.id}
-                  style={{
-                    background: '#fee2e2',
-                    color: '#b91c1c',
-                    border: 'none',
-                    padding: '10px 16px',
-                    borderRadius: '8px',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {processingId === ad.id ? 'Deleting...' : '🗑️ Delete Ad'}
-                </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )
+      ) : (
+        /* PROPERTIES / ADS MANAGEMENT TABS */
+        ads.length === 0 ? (
+          <div style={{ background: '#f8fafc', padding: '40px', borderRadius: '12px', textAlign: 'center', border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: '32px', marginBottom: '8px' }}>✨</div>
+            <h3 style={{ margin: 0, color: '#334155' }}>
+              {activeTab === 'pending' ? 'No Pending Ads' : 'No Live Ads Found'}
+            </h3>
+            <p style={{ color: '#64748b', fontSize: '14px' }}>
+              {activeTab === 'pending'
+                ? 'All submitted advertisements have been reviewed.'
+                : 'There are currently no approved advertisements live on the site.'}
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: '16px' }}>
+            {ads.map((ad) => (
+              <div key={ad.id} style={{
+                display: 'flex',
+                gap: '20px',
+                background: '#fff',
+                padding: '20px',
+                borderRadius: '12px',
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                alignItems: 'center',
+                flexWrap: 'wrap'
+              }}>
+                <img
+                  src={ad.images?.[0]}
+                  alt={ad.title}
+                  style={{ width: '160px', height: '120px', objectFit: 'cover', borderRadius: '8px' }}
+                />
+                <div style={{ flex: 1, minWidth: '250px' }}>
+                  {ad.status === 'pending' ? (
+                    <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
+                      PENDING REVIEW
+                    </span>
+                  ) : (
+                    <span style={{ background: '#d1fae5', color: '#065f46', fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px' }}>
+                      LIVE ON SITE
+                    </span>
+                  )}
+                  <h3 style={{ margin: '8px 0 4px', fontSize: '18px', color: '#0f172a' }}>{ad.title}</h3>
+                  <p style={{ margin: '0 0 6px', fontSize: '14px', color: '#475569' }}>
+                    📍 {ad.address}, {ad.city} • 🏡 {ad.prop_type} ({ad.furnishing})
+                  </p>
+                  <p style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#059669' }}>
+                    Rs. {Number(ad.price).toLocaleString()} / month
+                  </p>
+                  <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+                    👤 {ad.contact_name} | 📞 {ad.contact_phone}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {ad.status === 'pending' && (
+                    <button
+                      onClick={() => handleApproveAd(ad)}
+                      disabled={processingId === ad.id}
+                      style={{
+                        background: '#059669',
+                        color: '#fff',
+                        border: 'none',
+                        padding: '10px 16px',
+                        borderRadius: '8px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {processingId === ad.id ? 'Processing...' : '✅ Approve & Post to FB'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleDeleteAd(ad.id)}
+                    disabled={processingId === ad.id}
+                    style={{
+                      background: '#fee2e2',
+                      color: '#b91c1c',
+                      border: 'none',
+                      padding: '10px 16px',
+                      borderRadius: '8px',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {processingId === ad.id ? 'Deleting...' : '🗑️ Delete Ad'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
       )}
     </div>
   );
