@@ -125,11 +125,25 @@ export default function AgentRegisterPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.email) return;
+    if (!user?.email) {
+      alert('කරුණාකර මුලින්ම Login වන්න.');
+      return;
+    }
 
     setSubmitting(true);
     try {
       const newAgentCode = generateAgentCode();
+
+      console.log('Submitting agent data:', {
+        agent_code: newAgentCode,
+        full_name: fullName,
+        agency_name: agencyName || 'Independent Property Agent',
+        email: user.email,
+        phone,
+        whatsapp: whatsapp || phone,
+        district,
+        status: 'pending',
+      });
 
       const { data, error } = await supabase
         .from('agents')
@@ -148,11 +162,16 @@ export default function AgentRegisterPage() {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase Insert Error:', error);
+        throw error;
+      }
 
+      console.log('Inserted successfully:', data);
       setExistingAgent(data);
     } catch (err: any) {
-      alert('ලියාපදිංචි වීමේදී දෝෂයක් ඇති විය: ' + err.message);
+      console.error('Catch error:', err);
+      alert('ලියාපදිංචි වීමේදී දෝෂයක් ඇති විය: ' + (err.message || JSON.stringify(err)));
     } finally {
       setSubmitting(false);
     }
