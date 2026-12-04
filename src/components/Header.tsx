@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 
 interface HeaderProps {
   user?: any;
@@ -8,7 +9,42 @@ interface HeaderProps {
   onSignOut?: () => void;
 }
 
-export default function Header({ user, myAdsCount = 0, onSignOut }: HeaderProps) {
+export default function Header({ user: propUser, myAdsCount = 0, onSignOut }: HeaderProps) {
+  const [currentUser, setCurrentUser] = useState<any>(propUser || null);
+
+  useEffect(() => {
+    if (propUser) {
+      setCurrentUser(propUser);
+      return;
+    }
+
+    // Supabase හරහා දැනට Sign in වී ඇති User ව ස්වයංක්‍රීයව පරීක්ෂා කිරීම
+    const checkUser = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      setCurrentUser(session?.user || null);
+    };
+
+    checkUser();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUser(session?.user || null);
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, [propUser]);
+
+  const handleSignOut = async () => {
+    if (onSignOut) {
+      onSignOut();
+    } else {
+      await supabase.auth.signOut();
+      setCurrentUser(null);
+      window.location.href = '/';
+    }
+  };
+
   return (
     <header
       className="site-header"
@@ -77,7 +113,7 @@ export default function Header({ user, myAdsCount = 0, onSignOut }: HeaderProps)
 
         {/* Right Buttons */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 10 }}>
-          {user ? (
+          {currentUser ? (
             <>
               <a
                 href="/my-ads"
@@ -112,23 +148,21 @@ export default function Header({ user, myAdsCount = 0, onSignOut }: HeaderProps)
                 )}
               </a>
 
-              {onSignOut && (
-                <button
-                  onClick={onSignOut}
-                  style={{
-                    background: '#ffffff',
-                    color: '#0f172a',
-                    border: 'none',
-                    padding: '8px 14px',
-                    borderRadius: '8px',
-                    fontSize: '13.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Sign Out
-                </button>
-              )}
+              <button
+                onClick={handleSignOut}
+                style={{
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  border: 'none',
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Sign Out
+              </button>
             </>
           ) : (
             <a
@@ -149,7 +183,7 @@ export default function Header({ user, myAdsCount = 0, onSignOut }: HeaderProps)
 
           {/* User Sign in වී ඇත්නම් /post-ad වෙතද, නැත්නම් /signin වෙතද යොමු කරයි */}
           <a
-            href={user ? '/post-ad' : '/signin'}
+            href={currentUser ? '/post-ad' : '/signin'}
             style={{
               textDecoration: 'none',
               background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
