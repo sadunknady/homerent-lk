@@ -17,10 +17,10 @@ const cityCoordinates: Record<string, { top: string; left: string }> = {
 export default function Home() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [properties, setProperties] = useState<any[]>([]);
+  const [agentsList, setAgentsList] = useState<any[]>([]); // 👈 Verified agents ලාගේ ලැයිස්තුව
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [myAdsCount, setMyAdsCount] = useState<number>(0);
-  const [mounted, setMounted] = useState(false);
 
   const searchBarRef = useRef<HTMLDivElement>(null);
 
@@ -34,6 +34,7 @@ export default function Home() {
 
   // Filter & View States
   const [furnishFilter, setFurnishFilter] = useState('All');
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'owners' | 'agents'>('all'); // 👈 අලුත් Filter Tab (All / Direct Owners / Verified Agents)
   const [sortBy, setSortBy] = useState('Popular');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
@@ -54,8 +55,6 @@ export default function Home() {
   };
 
   useEffect(() => {
-    setMounted(true);
-
     // Auth State
     supabase.auth.getUser().then(({ data }) => {
       const currentUser = data.user;
@@ -82,9 +81,25 @@ export default function Home() {
     };
     document.addEventListener('mousedown', handleClickOutside);
 
-    // Fetch Approved Properties
-    const fetchProperties = async () => {
+    // Fetch Properties and Approved Agents
+    const fetchData = async () => {
       setLoading(true);
+
+      // 1. Approved Agents ලා ලබාගැනීම
+      const { data: agentsData } = await supabase
+        .from('agents')
+        .select('*')
+        .eq('status', 'approved');
+      
+      const approvedAgentsMap = new Map();
+      if (agentsData) {
+        setAgentsList(agentsData);
+        agentsData.forEach((ag) => {
+          approvedAgentsMap.set(ag.agent_code, ag);
+        });
+      }
+
+      // 2. Approved Properties ලබාගැනීම
       const { data, error } = await supabase
         .from('properties')
         .select('*')
@@ -97,8 +112,15 @@ export default function Home() {
           const offsetTop = `calc(${coords.top} + ${(idx % 3) * 14 - 14}px)`;
           const offsetLeft = `calc(${coords.left} + ${(idx % 2) * 16 - 8}px)`;
 
+          // Agent කෙනෙක්දැයි පරීක්ෂා කිරීම (agent_code මඟින් හෝ agents table එකේ email එක මැච් වීමෙන්)
+          const matchedAgent = 
+            (item.agent_code && approvedAgentsMap.get(item.agent_code)) || 
+            agentsData?.find((ag) => ag.email === item.user_email);
+
           return {
             ...item,
+            isVerifiedAgent: !!matchedAgent,
+            agentDetails: matchedAgent || null,
             mapTop: offsetTop,
             mapLeft: offsetLeft,
             shortPrice:
@@ -120,7 +142,7 @@ export default function Home() {
       setLoading(false);
     };
 
-    fetchProperties();
+    fetchData();
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
@@ -138,6 +160,7 @@ export default function Home() {
     setMyAdsCount(0);
   };
 
+  // Filtering Properties
   const filteredProperties = properties
     .filter((item) => {
       if (location !== 'All Sri Lanka' && item.city !== location) return false;
@@ -145,6 +168,10 @@ export default function Home() {
       if (furnishFilter !== 'All' && item.furnishing !== furnishFilter) return false;
       if (selectedBeds !== 'Any' && String(item.beds) !== selectedBeds) return false;
       if (selectedBaths !== 'Any' && String(item.baths) !== selectedBaths) return false;
+
+      // Owner / Agent Tab Filter
+      if (ownerFilter === 'owners' && item.isVerifiedAgent) return false;
+      if (ownerFilter === 'agents' && !item.isVerifiedAgent) return false;
 
       if (maxPrice === 'Up to Rs. 25,000' && item.price > 25000) return false;
       if (maxPrice === 'Up to Rs. 50,000' && item.price > 50000) return false;
@@ -161,7 +188,6 @@ export default function Home() {
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
-      {/* Custom Styles */}
       <style>{`
         .custom-logo-img {
           height: 90px !important;
@@ -202,21 +228,14 @@ export default function Home() {
         }
       `}</style>
 
-      {/* 0. Testing Banner */}
-      
-
-      {/* 1. Common Reusable Header */}
+      {/* 1. Header */}
       <Header user={user} myAdsCount={myAdsCount} onSignOut={handleSignOut} />
 
-      {/* 2. Top Search Bar (Clean without duplicate Location dropdown) */}
+      {/* 2. Top Search Bar */}
       <div className="bayut-search-section" ref={searchBarRef} style={{ padding: '12px 0' }}>
         <div className="bayut-search-container">
-          {/* Purpose */}
           <div className="dropdown-wrapper" style={{ maxWidth: '160px' }}>
-            <div
-              className={`dropdown-trigger ${openMenu === 'purpose' ? 'active' : ''}`}
-              onClick={() => toggleMenu('purpose')}
-            >
+            <div className={`dropdown-trigger ${openMenu === 'purpose' ? 'active' : ''}`} onClick={() => toggleMenu('purpose')}>
               <div className="trigger-text">
                 <span className="label">Purpose</span>
                 <span className="value">{purpose}</span>
@@ -227,14 +246,7 @@ export default function Home() {
               <div className="dropdown-popup">
                 <div className="popup-option-list">
                   {['Rent', 'Buy (Coming Soon)'].map((item) => (
-                    <div
-                      key={item}
-                      className={`option-item ${purpose === item ? 'selected' : ''}`}
-                      onClick={() => {
-                        setPurpose(item);
-                        setOpenMenu(null);
-                      }}
-                    >
+                    <div key={item} className={`option-item ${purpose === item ? 'selected' : ''}`} onClick={() => { setPurpose(item); setOpenMenu(null); }}>
                       <span>{item}</span>
                       {purpose === item && <span>✓</span>}
                     </div>
@@ -244,12 +256,8 @@ export default function Home() {
             )}
           </div>
 
-          {/* Property Type */}
           <div className="dropdown-wrapper">
-            <div
-              className={`dropdown-trigger ${openMenu === 'type' ? 'active' : ''}`}
-              onClick={() => toggleMenu('type')}
-            >
+            <div className={`dropdown-trigger ${openMenu === 'type' ? 'active' : ''}`} onClick={() => toggleMenu('type')}>
               <div className="trigger-text">
                 <span className="label">Property Type</span>
                 <span className="value">{propType}</span>
@@ -261,14 +269,7 @@ export default function Home() {
                 <p className="popup-section-title">Property Type</p>
                 <div className="popup-option-list">
                   {['All Types', 'House', 'Annex', 'Apartment', 'Boarding / Room'].map((type) => (
-                    <div
-                      key={type}
-                      className={`option-item ${propType === type ? 'selected' : ''}`}
-                      onClick={() => {
-                        setPropType(type);
-                        setOpenMenu(null);
-                      }}
-                    >
+                    <div key={type} className={`option-item ${propType === type ? 'selected' : ''}`} onClick={() => { setPropType(type); setOpenMenu(null); }}>
                       <span>{type}</span>
                       {propType === type && <span>✓</span>}
                     </div>
@@ -278,18 +279,12 @@ export default function Home() {
             )}
           </div>
 
-          {/* Beds & Baths */}
           <div className="dropdown-wrapper">
-            <div
-              className={`dropdown-trigger ${openMenu === 'beds' ? 'active' : ''}`}
-              onClick={() => toggleMenu('beds')}
-            >
+            <div className={`dropdown-trigger ${openMenu === 'beds' ? 'active' : ''}`} onClick={() => toggleMenu('beds')}>
               <div className="trigger-text">
                 <span className="label">Beds & Baths</span>
                 <span className="value">
-                  {selectedBeds === 'Any' && selectedBaths === 'Any'
-                    ? 'Any Beds & Baths'
-                    : `${selectedBeds} Beds, ${selectedBaths} Baths`}
+                  {selectedBeds === 'Any' && selectedBaths === 'Any' ? 'Any Beds & Baths' : `${selectedBeds} Beds, ${selectedBaths} Baths`}
                 </span>
               </div>
               <span className="chevron-icon">▼</span>
@@ -298,58 +293,27 @@ export default function Home() {
               <div className="dropdown-popup wide-popup">
                 <p className="popup-section-title">Beds</p>
                 <div className="popup-grid">
-                  <button
-                    className={`pill-btn wide ${selectedBeds === 'Studio' ? 'selected' : ''}`}
-                    onClick={() => setSelectedBeds('Studio')}
-                  >
-                    Studio
-                  </button>
+                  <button className={`pill-btn wide ${selectedBeds === 'Studio' ? 'selected' : ''}`} onClick={() => setSelectedBeds('Studio')}>Studio</button>
                   {['1', '2', '3', '4', '5+'].map((num) => (
-                    <button
-                      key={num}
-                      className={`pill-btn ${selectedBeds === num ? 'selected' : ''}`}
-                      onClick={() => setSelectedBeds(num)}
-                    >
-                      {num}
-                    </button>
+                    <button key={num} className={`pill-btn ${selectedBeds === num ? 'selected' : ''}`} onClick={() => setSelectedBeds(num)}>{num}</button>
                   ))}
                 </div>
                 <p className="popup-section-title">Baths</p>
                 <div className="popup-grid">
                   {['1', '2', '3', '4+'].map((num) => (
-                    <button
-                      key={num}
-                      className={`pill-btn ${selectedBaths === num ? 'selected' : ''}`}
-                      onClick={() => setSelectedBaths(num)}
-                    >
-                      {num}
-                    </button>
+                    <button key={num} className={`pill-btn ${selectedBaths === num ? 'selected' : ''}`} onClick={() => setSelectedBaths(num)}>{num}</button>
                   ))}
                 </div>
                 <div className="popup-actions">
-                  <button
-                    className="btn-reset"
-                    onClick={() => {
-                      setSelectedBeds('Any');
-                      setSelectedBaths('Any');
-                    }}
-                  >
-                    Reset
-                  </button>
-                  <button className="btn-done" onClick={() => setOpenMenu(null)}>
-                    Done
-                  </button>
+                  <button className="btn-reset" onClick={() => { setSelectedBeds('Any'); setSelectedBaths('Any'); }}>Reset</button>
+                  <button className="btn-done" onClick={() => setOpenMenu(null)}>Done</button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Max Price */}
           <div className="dropdown-wrapper">
-            <div
-              className={`dropdown-trigger ${openMenu === 'price' ? 'active' : ''}`}
-              onClick={() => toggleMenu('price')}
-            >
+            <div className={`dropdown-trigger ${openMenu === 'price' ? 'active' : ''}`} onClick={() => toggleMenu('price')}>
               <div className="trigger-text">
                 <span className="label">Max Price (LKR)</span>
                 <span className="value">{maxPrice}</span>
@@ -360,21 +324,8 @@ export default function Home() {
               <div className="dropdown-popup right-align">
                 <p className="popup-section-title">Monthly Budget</p>
                 <div className="popup-option-list">
-                  {[
-                    'Any Price',
-                    'Up to Rs. 25,000',
-                    'Up to Rs. 50,000',
-                    'Up to Rs. 100,000',
-                    'Up to Rs. 200,000',
-                  ].map((price) => (
-                    <div
-                      key={price}
-                      className={`option-item ${maxPrice === price ? 'selected' : ''}`}
-                      onClick={() => {
-                        setMaxPrice(price);
-                        setOpenMenu(null);
-                      }}
-                    >
+                  {['Any Price', 'Up to Rs. 25,000', 'Up to Rs. 50,000', 'Up to Rs. 100,000', 'Up to Rs. 200,000'].map((price) => (
+                    <div key={price} className={`option-item ${maxPrice === price ? 'selected' : ''}`} onClick={() => { setMaxPrice(price); setOpenMenu(null); }}>
                       <span>{price}</span>
                       {maxPrice === price && <span>✓</span>}
                     </div>
@@ -384,9 +335,7 @@ export default function Home() {
             )}
           </div>
 
-          <button className="btn-bayut-search" onClick={() => setOpenMenu(null)}>
-            Find
-          </button>
+          <button className="btn-bayut-search" onClick={() => setOpenMenu(null)}>Find</button>
         </div>
       </div>
 
@@ -416,33 +365,71 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 3. Main 3+1 Column Portal Layout */}
+      {/* 3. Main Portal Layout */}
       <main className="main-content" style={{ maxWidth: '1280px', margin: '14px auto 20px auto', padding: '0 20px' }}>
         <div className="main-portal-grid">
-          {/* LEFT 3 COLUMNS: Filters + Results + Properties */}
+          {/* LEFT 3 COLUMNS */}
           <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '10px',
-                marginBottom: '12px',
-              }}
-            >
+            {/* 👈 අලුත් Owner / Agent Filter Tabs */}
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#e2e8f0', padding: '4px', borderRadius: '10px', width: 'fit-content' }}>
+              <button
+                onClick={() => setOwnerFilter('all')}
+                style={{
+                  padding: '7px 16px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  background: ownerFilter === 'all' ? '#0f172a' : 'transparent',
+                  color: ownerFilter === 'all' ? '#ffffff' : '#475569',
+                  transition: 'all 0.2s',
+                }}
+              >
+                All Ads (සියල්ල)
+              </button>
+              <button
+                onClick={() => setOwnerFilter('owners')}
+                style={{
+                  padding: '7px 16px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  background: ownerFilter === 'owners' ? '#059669' : 'transparent',
+                  color: ownerFilter === 'owners' ? '#ffffff' : '#475569',
+                  transition: 'all 0.2s',
+                }}
+              >
+                🏠 Direct Owners
+              </button>
+              <button
+                onClick={() => setOwnerFilter('agents')}
+                style={{
+                  padding: '7px 16px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  background: ownerFilter === 'agents' ? '#2563eb' : 'transparent',
+                  color: ownerFilter === 'agents' ? '#ffffff' : '#475569',
+                  transition: 'all 0.2s',
+                }}
+              >
+                🤝 Verified Agents
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 {['All', 'Furnished', 'Unfurnished'].map((tab) => (
                   <button
                     key={tab}
                     className={`tab-btn ${furnishFilter === tab ? 'active' : ''}`}
                     onClick={() => setFurnishFilter(tab)}
-                    style={{
-                      padding: '6px 14px',
-                      fontSize: '13.5px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                    }}
+                    style={{ padding: '6px 14px', fontSize: '13.5px', borderRadius: '6px', cursor: 'pointer' }}
                   >
                     {tab}
                   </button>
@@ -454,13 +441,7 @@ export default function Home() {
                   <button
                     className="bayut-sort-btn"
                     onClick={() => toggleMenu('sort')}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '13.5px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
+                    style={{ padding: '6px 12px', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '6px' }}
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                       <line x1="3" y1="6" x2="21" y2="6" />
@@ -468,23 +449,14 @@ export default function Home() {
                       <line x1="3" y1="18" x2="9" y2="18" />
                     </svg>
                     <span>{sortBy}</span>
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M7 10l5 5 5-5z" />
-                    </svg>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z" /></svg>
                   </button>
 
                   {openMenu === 'sort' && (
                     <div className="dropdown-popup right-align" style={{ minWidth: '180px', top: '100%', right: 0, zIndex: 10 }}>
                       <div className="popup-option-list">
                         {['Popular', 'Lowest Price', 'Highest Price'].map((option) => (
-                          <div
-                            key={option}
-                            className={`option-item ${sortBy === option ? 'selected' : ''}`}
-                            onClick={() => {
-                              setSortBy(option);
-                              setOpenMenu(null);
-                            }}
-                          >
+                          <div key={option} className={`option-item ${sortBy === option ? 'selected' : ''}`} onClick={() => { setSortBy(option); setOpenMenu(null); }}>
                             <span>{option}</span>
                             {sortBy === option && <span>✓</span>}
                           </div>
@@ -497,34 +469,13 @@ export default function Home() {
                 <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '2px', gap: '2px' }}>
                   <button
                     onClick={() => setViewMode('list')}
-                    style={{
-                      padding: '5px 12px',
-                      fontSize: '13.5px',
-                      border: 'none',
-                      background: viewMode === 'list' ? '#ffffff' : 'transparent',
-                      color: viewMode === 'list' ? '#0f172a' : '#64748b',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      boxShadow: viewMode === 'list' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                    }}
+                    style={{ padding: '5px 12px', fontSize: '13.5px', border: 'none', background: viewMode === 'list' ? '#ffffff' : 'transparent', color: viewMode === 'list' ? '#0f172a' : '#64748b', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
                   >
                     List
                   </button>
-
                   <button
                     onClick={() => setViewMode('map')}
-                    style={{
-                      padding: '5px 12px',
-                      fontSize: '13.5px',
-                      border: 'none',
-                      background: viewMode === 'map' ? '#ffffff' : 'transparent',
-                      color: viewMode === 'map' ? '#0f172a' : '#64748b',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      boxShadow: viewMode === 'map' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                    }}
+                    style={{ padding: '5px 12px', fontSize: '13.5px', border: 'none', background: viewMode === 'map' ? '#ffffff' : 'transparent', color: viewMode === 'map' ? '#0f172a' : '#64748b', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
                   >
                     Map
                   </button>
@@ -537,56 +488,19 @@ export default function Home() {
             </p>
 
             {loading ? (
-              <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-                Loading properties from HomeRent.lk...
-              </div>
+              <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>Loading properties from HomeRent.lk...</div>
             ) : filteredProperties.length === 0 ? (
-              <div
-                style={{
-                  textAlign: 'center',
-                  padding: '60px 20px',
-                  background: '#ffffff',
-                  borderRadius: '14px',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
+              <div style={{ textAlign: 'center', padding: '60px 20px', background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                 <h3 style={{ margin: '0 0 8px 0', color: '#0f172a' }}>No properties found</h3>
-                <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#64748b' }}>
-                  Be the first to list a property in this category or reset your filters.
-                </p>
-                <a
-                  href={user ? '/post-ad' : '/signin'}
-                  style={{
-                    textDecoration: 'none',
-                    backgroundColor: '#059669',
-                    color: '#ffffff',
-                    padding: '10px 20px',
-                    borderRadius: '8px',
-                    fontWeight: 600,
-                    display: 'inline-block',
-                  }}
-                >
-                  + Post Ad Free
-                </a>
+                <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#64748b' }}>Be the first to list a property in this category or reset your filters.</p>
+                <a href={user ? '/post-ad' : '/signin'} style={{ textDecoration: 'none', backgroundColor: '#059669', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', fontWeight: 600, display: 'inline-block' }}>+ Post Ad Free</a>
               </div>
             ) : viewMode === 'map' ? (
-              /* Split-Screen Map View */
               <div className="map-split-container">
                 <div className="map-canvas-box">
-                  <iframe
-                    title="Sri Lanka Map"
-                    className="map-iframe-bg"
-                    src="https://www.openstreetmap.org/export/embed.html?bbox=79.5%2C5.8%2C81.9%2C9.9&layer=mapnik"
-                  />
-
+                  <iframe title="Sri Lanka Map" className="map-iframe-bg" src="https://www.openstreetmap.org/export/embed.html?bbox=79.5%2C5.8%2C81.9%2C9.9&layer=mapnik" />
                   {filteredProperties.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`map-price-pin ${selectedMapProperty?.id === item.id ? 'active' : ''}`}
-                      style={{ top: item.mapTop, left: item.mapLeft }}
-                      onClick={() => setSelectedMapProperty(item)}
-                    >
+                    <button key={item.id} type="button" className={`map-price-pin ${selectedMapProperty?.id === item.id ? 'active' : ''}`} style={{ top: item.mapTop, left: item.mapLeft }} onClick={() => setSelectedMapProperty(item)}>
                       <span>🏠</span>
                       <span>{item.shortPrice}</span>
                     </button>
@@ -595,51 +509,24 @@ export default function Home() {
 
                 {selectedMapProperty && (
                   <div className="map-side-panel">
-                    <div className="side-panel-header">
-                      <span>📍 Selected Property Preview</span>
-                      <span style={{ color: '#059669', fontWeight: 600 }}>
-                        {selectedMapProperty.prop_type} • {selectedMapProperty.furnishing}
-                      </span>
-                    </div>
-
-                    <img
-                      src={selectedMapProperty.mainImage}
-                      alt={selectedMapProperty.title}
-                      className="side-panel-img"
-                    />
-
-                    <div className="side-panel-body">
-                      <p className="card-price" style={{ fontSize: '22px' }}>
-                        Rs. {Number(selectedMapProperty.price).toLocaleString()} <span>/ month</span>
-                      </p>
-
-                      <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
-                        {selectedMapProperty.title}
-                      </h3>
-
-                      <p className="card-location" style={{ margin: 0 }}>
-                        📍 {selectedMapProperty.address}, {selectedMapProperty.city}
-                      </p>
-
-                      <div className="side-panel-specs">
-                        <span>🛏️ {selectedMapProperty.beds} Beds</span>
-                        <span>🚿 {selectedMapProperty.baths} Baths</span>
-                        <span>📐 {selectedMapProperty.area}</span>
+                    <div className="map-side-panel-content">
+                      <div className="side-panel-header">
+                        <span>📍 Selected Property Preview</span>
+                        <span style={{ color: '#059669', fontWeight: 600 }}>{selectedMapProperty.prop_type}</span>
                       </div>
-
-                      <p style={{ fontSize: '13.5px', lineHeight: '1.6', color: '#64748b', margin: 0 }}>
-                        {selectedMapProperty.description}
-                      </p>
-
-                      <a href={`/property/${selectedMapProperty.id}`} className="btn-view-full-ad">
-                        View Full Details & Contact →
-                      </a>
+                      <img src={selectedMapProperty.mainImage} alt={selectedMapProperty.title} className="side-panel-img" />
+                      <div className="side-panel-body">
+                        <p className="card-price" style={{ fontSize: '22px' }}>Rs. {Number(selectedMapProperty.price).toLocaleString()} <span>/ month</span></p>
+                        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>{selectedMapProperty.title}</h3>
+                        <p className="card-location" style={{ margin: 0 }}>📍 {selectedMapProperty.address}, {selectedMapProperty.city}</p>
+                        <a href={`/property/${selectedMapProperty.id}`} className="btn-view-full-ad">View Full Details & Contact →</a>
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
             ) : (
-              /* 3-Column Property Grid */
+              /* Property Grid with Verified Agent Badge */
               <div className="properties-3col-grid">
                 {filteredProperties.map((item) => (
                   <a
@@ -658,55 +545,27 @@ export default function Home() {
                     }}
                   >
                     <div className="card-image-wrap" style={{ position: 'relative', height: '190px' }}>
-                      <img
-                        src={item.mainImage}
-                        alt={item.title}
-                        className="card-image"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                      <span
-                        className="card-badge"
-                        style={{
-                          position: 'absolute',
-                          top: '10px',
-                          left: '10px',
-                          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                          color: '#ffffff',
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                        }}
-                      >
+                      <img src={item.mainImage} alt={item.title} className="card-image" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <span className="card-badge" style={{ position: 'absolute', top: '10px', left: '10px', backgroundColor: 'rgba(15, 23, 42, 0.85)', color: '#ffffff', padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 600 }}>
                         {item.prop_type} • {item.furnishing}
                       </span>
+
+                      {/* 👈 Verified Agent Badge on Card */}
+                      {item.isVerifiedAgent && (
+                        <span style={{ position: 'absolute', top: '10px', right: '10px', backgroundColor: '#059669', color: '#ffffff', padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, boxShadow: '0 2px 4px rgba(0,0,0,0.15)' }}>
+                          ✅ Verified Agent {item.agentDetails?.agent_code ? `(${item.agentDetails.agent_code})` : ''}
+                        </span>
+                      )}
                     </div>
 
                     <div className="card-body" style={{ padding: '14px', flex: 1, display: 'flex', flexDirection: 'column' }}>
                       <p className="card-price" style={{ fontSize: '18px', fontWeight: 700, color: '#059669', margin: '0 0 4px 0' }}>
-                        Rs. {Number(item.price).toLocaleString()}{' '}
-                        <span style={{ fontSize: '12px', fontWeight: 400, color: '#64748b' }}>/ mo</span>
+                        Rs. {Number(item.price).toLocaleString()} <span style={{ fontSize: '12px', fontWeight: 400, color: '#64748b' }}>/ mo</span>
                       </p>
-                      <h3 className="card-title" style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px 0' }}>
-                        {item.title}
-                      </h3>
-                      <p className="card-location" style={{ fontSize: '13px', color: '#64748b', margin: '0 0 10px 0' }}>
-                        📍 {item.address}, {item.city}
-                      </p>
+                      <h3 className="card-title" style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px 0' }}>{item.title}</h3>
+                      <p className="card-location" style={{ fontSize: '13px', color: '#64748b', margin: '0 0 10px 0' }}>📍 {item.address}, {item.city}</p>
 
-                      <div
-                        className="card-footer"
-                        style={{
-                          marginTop: 'auto',
-                          paddingTop: '10px',
-                          borderTop: '1px solid #f1f5f9',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '12px',
-                          color: '#475569',
-                          fontWeight: 500,
-                        }}
-                      >
+                      <div className="card-footer" style={{ marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#475569', fontWeight: 500 }}>
                         <span>🛏️ {item.beds} Beds</span>
                         <span>🚿 {item.baths} Baths</span>
                         <span>📐 {item.area}</span>
@@ -720,129 +579,22 @@ export default function Home() {
 
           {/* RIGHT 1 COLUMN: Sidebar */}
           <aside style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Box 1: Free Post Ad Promotion */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                padding: '16px',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-                textAlign: 'center',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  color: '#059669',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                ⭐ Featured on HomeRent.lk
-              </span>
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                  color: '#ffffff',
-                  borderRadius: '8px',
-                  padding: '22px 16px',
-                  marginTop: '12px',
-                }}
-              >
-                <h4 style={{ margin: '0 0 8px 0', fontSize: '17px', fontWeight: 700 }}>
-                  ඔබේ නිවස ඉක්මනින් කුලියට දීමට අවශ්‍යද?
-                </h4>
-                <p style={{ fontSize: '13px', margin: '0 0 16px 0', opacity: 0.9, lineHeight: '1.5' }}>
-                  HomeRent.lk හරහා කිසිදු මුදලක් අය නොකර (Free) ඔබේ දැන්වීම අදම පළ කරන්න!
-                </p>
-                <a
-                  href={user ? '/post-ad' : '/signin'}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    color: '#047857',
-                    padding: '8px 16px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                    display: 'inline-block',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  + දැන්වීමක් දමන්න
-                </a>
+            <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.04)', textAlign: 'center' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.5px' }}>⭐ Featured on HomeRent.lk</span>
+              <div style={{ background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#ffffff', borderRadius: '8px', padding: '22px 16px', marginTop: '12px' }}>
+                <h4 style={{ margin: '0 0 8px 0', fontSize: '17px', fontWeight: 700 }}>ඔබේ නිවස ඉක්මනින් කුලියට දීමට අවශ්‍යද?</h4>
+                <p style={{ fontSize: '13px', margin: '0 0 16px 0', opacity: 0.9, lineHeight: '1.5' }}>HomeRent.lk හරහා කිසිදු මුදලක් අය නොකර (Free) ඔබේ දැන්වීම අදම පළ කරන්න!</p>
+                <a href={user ? '/post-ad' : '/signin'} style={{ backgroundColor: '#ffffff', color: '#047857', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 700, textDecoration: 'none', display: 'inline-block', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>+ දැන්වීමක් දමන්න</a>
               </div>
             </div>
 
-            {/* Box 2: Commercial / Business Ad Banner Space with Hotline 071 150 5481 */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                padding: '16px',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-                textAlign: 'center',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  color: '#94a3b8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                📢 Advertise Here
-              </span>
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-                  color: '#ffffff',
-                  borderRadius: '8px',
-                  padding: '22px 16px',
-                  marginTop: '12px',
-                  border: '1px solid #334155',
-                }}
-              >
-                <h4 style={{ margin: '0 0 8px 0', fontSize: '17px', fontWeight: 700, color: '#fcd34d' }}>
-                  ඔබගේ වෙළඳ දැන්වීමත් මෙහි පළ කරගන්න!
-                </h4>
-                <p style={{ fontSize: '13px', margin: '0 0 14px 0', color: '#e2e8f0', lineHeight: '1.5' }}>
-                  ඔබේ ව්‍යාපාරය දහස් ගණනක් වෙත ගෙන යාමට දැන්ම අපගේ නියෝජිතයෙකු අමතන්න.
-                </p>
-                <div
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                    padding: '8px',
-                    borderRadius: '6px',
-                    marginBottom: '14px',
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    color: '#34d399',
-                  }}
-                >
-                  📞 Hotline: 071 150 5481
-                </div>
-                <a
-                  href="tel:0711505481"
-                  style={{
-                    backgroundColor: '#059669',
-                    color: '#ffffff',
-                    padding: '9px 18px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                    display: 'inline-block',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-                  }}
-                >
-                  දැන්ම අමතන්න
-                </a>
+            <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px', boxShadow: '0 2px 6px rgba(0,0,0,0.04)', textAlign: 'center' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📢 Advertise Here</span>
+              <div style={{ background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', color: '#ffffff', borderRadius: '8px', padding: '22px 16px', marginTop: '12px', border: '1px solid #334155' }}>
+                <h4 style={{ margin: '0 0 8px 0', fontSize: '17px', fontWeight: 700, color: '#fcd34d' }}>ඔබගේ වෙළඳ දැන්වීමත් මෙහි පළ කරගන්න!</h4>
+                <p style={{ fontSize: '13px', margin: '0 0 14px 0', color: '#e2e8f0', lineHeight: '1.5' }}>ඔබේ ව්‍යාපාරය දහස් ගණනක් වෙත ගෙන යාමට දැන්ම අපගේ නියෝජිතයෙකු අමතන්න.</p>
+                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)', padding: '8px', borderRadius: '6px', marginBottom: '14px', fontSize: '14px', fontWeight: 700, color: '#34d399' }}>📞 Hotline: 071 150 5481</div>
+                <a href="tel:0711505481" style={{ backgroundColor: '#059669', color: '#ffffff', padding: '9px 18px', borderRadius: '6px', fontSize: '13px', fontWeight: 700, textDecoration: 'none', display: 'inline-block', boxShadow: '0 2px 4px rgba(0,0,0,0.2)' }}>දැන්ම අමතන්න</a>
               </div>
             </div>
           </aside>
@@ -862,51 +614,14 @@ export default function Home() {
               <span style={{ color: '#cbd5e1' }}>|</span>
               <a href="#" className="footer-link">TERMS & PRIVACY POLICY</a>
             </div>
-
             <div className="footer-social-group">
-              <a href="#" className="social-icon-btn" aria-label="Facebook">
-                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-              </a>
-              <a href="#" className="social-icon-btn" aria-label="Twitter">
-                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-              </a>
-              <a href="#" className="social-icon-btn" aria-label="LinkedIn">
-                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2z"/><circle cx="4" cy="4" r="2"/></svg>
-              </a>
-              <a href="#" className="social-icon-btn" aria-label="Instagram">
-                <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-              </a>
-              <a href="#" className="social-icon-btn" aria-label="YouTube">
-                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46a2.78 2.78 0 0 0-1.95 1.96A29 29 0 0 0 1 12a29 29 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 1.96C5.12 20 12 20 12 20s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.95-1.96A29 29 0 0 0 23 12a29 29 0 0 0-.46-5.58zM9.75 15.02V8.98L15.5 12l-5.75 3.02z"/></svg>
-              </a>
+              <a href="#" className="social-icon-btn">FB</a>
+              <a href="#" className="social-icon-btn">TW</a>
+              <a href="#" className="social-icon-btn">IN</a>
             </div>
           </div>
-
-          <div className="footer-middle-row">
-            <div className="country-selector-box">
-              <span>COUNTRY:</span>
-              <select className="country-dropdown">
-                <option>🇱🇰 Sri Lanka</option>
-              </select>
-            </div>
-
-            <div className="app-badges-group">
-              <img 
-                src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" 
-                alt="App Store" 
-                className="app-badge-img" 
-              />
-              <img 
-                src="https://upload.wikimedia.org/wikipedia/commons/7/78/Google_Play_Store_badge_EN.svg" 
-                alt="Google Play" 
-                className="app-badge-img" 
-              />
-            </div>
-          </div>
-
           <div className="footer-bottom-row">
             <p>© 2026 HomeRent.lk. All rights reserved.</p>
-            <p>Designed for Modern Real Estate in Sri Lanka</p>
           </div>
         </div>
       </footer>
