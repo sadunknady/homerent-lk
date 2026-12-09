@@ -79,7 +79,6 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
     }
   };
 
-  // පෙන්විය යුතු නම සකස් කිරීම
   const displayName = agentInfo?.full_name
     ? agentInfo.full_name.split(' ')[0]
     : currentUser?.user_metadata?.full_name?.split(' ')[0] ||
@@ -93,48 +92,76 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
         background: '#0f172a',
         borderBottom: 'none',
         position: 'relative',
-        padding: '14px 24px',
+        padding: '12px 16px',
         boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
       }}
     >
-      <div
-        className="header-container"
-        style={{
-          maxWidth: '1280px',
-          margin: '0 auto',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '16px',
-        }}
-      >
+      <style>{`
+        .hr-header-inner {
+          max-width: 1280px;
+          margin: 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .hr-center-title {
+          text-align: center;
+          flex: 1;
+          min-width: 0;
+        }
+        .hr-actions {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        @media (max-width: 1024px) {
+          .hr-center-title {
+            display: none;
+          }
+        }
+        @media (max-width: 600px) {
+          .hr-logo-img {
+            height: 44px !important;
+          }
+          .hr-actions {
+            gap: 6px;
+          }
+          .hr-btn-compact {
+            padding: 6px 10px !important;
+            font-size: 12px !important;
+          }
+        }
+      `}</style>
+
+      <div className="hr-header-inner">
         {/* Logo */}
         <a
           href="/"
-          style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none', zIndex: 10 }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            textDecoration: 'none',
+            flexShrink: 0,
+          }}
         >
           <img
             src="/logo.png"
             alt="HomeRent.lk"
-            className="custom-logo-img"
-            style={{ height: '60px', width: 'auto', objectFit: 'contain' }}
+            className="custom-logo-img hr-logo-img"
+            style={{ height: '56px', width: 'auto', objectFit: 'contain' }}
           />
         </a>
 
-        {/* Center Title */}
-        <div
-          className="header-center-brand"
-          style={{
-            textAlign: 'center',
-            position: 'absolute',
-            left: '50%',
-            transform: 'translateX(-50%)',
-          }}
-        >
+        {/* Center Title (Desktop Only — No Overlap) */}
+        <div className="header-center-brand hr-center-title">
           <h1
             style={{
               margin: 0,
-              fontSize: '25px',
+              fontSize: '24px',
               fontWeight: 800,
               color: '#ffffff',
               letterSpacing: '-0.5px',
@@ -145,7 +172,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
           <p
             style={{
               margin: '2px 0 0 0',
-              fontSize: '13px',
+              fontSize: '12.5px',
               fontWeight: 500,
               color: '#10b981',
             }}
@@ -155,14 +182,14 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
         </div>
 
         {/* Right Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', zIndex: 10, flexWrap: 'wrap' }}>
+        <div className="hr-actions">
           {currentUser ? (
             <>
-              {/* User / Agent Status Pill */}
               {agentInfo?.status === 'approved' ? (
                 <a
                   href="/agent-register"
                   title="Verified Partner Agent Profile"
+                  className="hr-btn-compact"
                   style={{
                     textDecoration: 'none',
                     background: 'rgba(16, 185, 129, 0.15)',
@@ -172,7 +199,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
                     borderRadius: '999px',
                     fontSize: '12.5px',
                     fontWeight: 700,
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
                   }}
@@ -182,6 +209,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
               ) : agentInfo?.status === 'pending' ? (
                 <a
                   href="/agent-register"
+                  className="hr-btn-compact"
                   style={{
                     textDecoration: 'none',
                     background: 'rgba(245, 158, 11, 0.15)',
@@ -193,12 +221,13 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
                     fontWeight: 600,
                   }}
                 >
-                  ⏳ {displayName} (Agent Pending)
+                  ⏳ {displayName} (Pending)
                 </a>
               ) : (
                 <a
                   href="/agent-register"
                   title="Register as a Partner Agent"
+                  className="hr-btn-compact"
                   style={{
                     textDecoration: 'none',
                     background: '#1e293b',
@@ -217,6 +246,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
               {/* My Ads Button */}
               <a
                 href="/my-ads"
+                className="hr-btn-compact"
                 style={{
                   textDecoration: 'none',
                   background: '#1e293b',
@@ -226,7 +256,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
                   borderRadius: '8px',
                   fontSize: '13px',
                   fontWeight: 600,
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
                 }}
@@ -251,6 +281,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
               {/* Sign Out Button */}
               <button
                 onClick={handleSignOut}
+                className="hr-btn-compact"
                 style={{
                   background: 'rgba(255,255,255,0.1)',
                   color: '#f8fafc',
@@ -270,6 +301,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
             <>
               <a
                 href="/agent-register"
+                className="hr-btn-compact"
                 style={{
                   textDecoration: 'none',
                   background: '#1e293b',
@@ -286,6 +318,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
 
               <a
                 href="/signin"
+                className="hr-btn-compact"
                 style={{
                   textDecoration: 'none',
                   background: '#ffffff',
@@ -304,6 +337,7 @@ export default function Header({ user: propUser, onSignOut }: HeaderProps) {
           {/* Post Ad Free CTA */}
           <a
             href={currentUser ? '/post-ad' : '/signin'}
+            className="hr-btn-compact"
             style={{
               textDecoration: 'none',
               background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
