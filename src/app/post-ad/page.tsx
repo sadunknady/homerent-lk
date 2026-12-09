@@ -336,9 +336,6 @@ export default function PostAdPage() {
             </h1>
           </div>
 
-          {/* Zero-Cost Voice-to-Ad Input Box */}
-          <VoiceAdInput onApplyParsedData={handleApplyVoiceData} />
-
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '22px' }}>
             {/* 1. Basic Details */}
             <div style={{ background: '#f8fafc', padding: '18px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
@@ -528,42 +525,64 @@ export default function PostAdPage() {
                 ))}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>
-                  📝 පහත Format එකේ ඉදිරියෙන් ඔබේ විස්තර ඇතුළත් කරන්න:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setDescription(DEFAULT_DESCRIPTION_TEMPLATE)}
+              {/* Description Box ඇතුළේම Guide + Format Reset + Voice Auto-Fill + Textarea */}
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '10px',
+                  padding: '12px',
+                }}
+              >
+                <div
                   style={{
-                    background: '#e2e8f0',
-                    color: '#334155',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '4px 10px',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    marginBottom: '10px',
                   }}
                 >
-                  📋 Format එක නැවත දාන්න
-                </button>
-              </div>
+                  <span style={{ fontSize: '12.5px', color: '#334155', fontWeight: 700 }}>
+                    📝 පහත Box එක ඇතුළේ Voice Auto-Fill හෝ Format එක භාවිතා කර විස්තර ඇතුළත් කරන්න:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDescription(DEFAULT_DESCRIPTION_TEMPLATE)}
+                    style={{
+                      background: '#e2e8f0',
+                      color: '#334155',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '5px 10px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    📋 Format එක නැවත දාන්න
+                  </button>
+                </div>
 
-              <textarea
-                rows={8}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="වැඩිදුර විස්තර මෙහි සඳහන් කරන්න..."
-                style={{
-                  width: '100%',
-                  padding: '12px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '14px',
-                  lineHeight: 1.6,
-                }}
-              />
+                <VoiceAdInput compact onApplyParsedData={handleApplyVoiceData} />
+
+                <textarea
+                  rows={8}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="වැඩිදුර විස්තර මෙහි සඳහන් කරන්න..."
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '14px',
+                    lineHeight: 1.6,
+                    outline: 'none',
+                  }}
+                />
+              </div>
             </div>
 
             {/* 4. Photos & Contact */}

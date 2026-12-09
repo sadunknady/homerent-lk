@@ -15,6 +15,7 @@ export interface ParsedVoiceAdData {
 
 interface VoiceAdInputProps {
   onApplyParsedData: (data: ParsedVoiceAdData) => void;
+  compact?: boolean;
 }
 
 const CITY_DISTRICT_MAP: Array<{ keywords: string[]; city: string; district: string }> = [
@@ -44,7 +45,6 @@ const CITY_DISTRICT_MAP: Array<{ keywords: string[]; city: string; district: str
 ];
 
 function extractSinhalaPrice(text: string): number | null {
-  // 1. Direct digits or "45k"
   const kMatch = text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*k\b/);
   if (kMatch) {
     return Math.round(parseFloat(kMatch[1]) * 1000);
@@ -58,7 +58,6 @@ function extractSinhalaPrice(text: string): number | null {
     }
   }
 
-  // 2. Sinhala spoken number words (e.g. "හතළිස් පන්දහසයි", "තිස් පන්දාහ", "විසිපන්දාහ")
   let total = 0;
 
   if (/ලක්ෂ\s*දෙක|දෙලක්ෂ/.test(text)) total += 200000;
@@ -88,7 +87,6 @@ function extractSinhalaPrice(text: string): number | null {
 function extractBedroomCount(text: string): string | null {
   const lower = text.toLowerCase();
 
-  // Digits first
   const bedDigitMatch =
     lower.match(/(\d+)\s*(?:bed|bedroom|bedrooms|කාමර|නිදන කාමර)/) ||
     lower.match(/(?:කාමර|නිදන කාමර)\s*(\d+)/);
@@ -96,7 +94,6 @@ function extractBedroomCount(text: string): string | null {
     return bedDigitMatch[1];
   }
 
-  // Sinhala word counts near "කාමර"
   if (/කාමර[\s\S]{0,18}?(පහක්|පහ)/.test(text) || /(පහක්|පහ)\s*කාමර/.test(text)) return '5+';
   if (/කාමර[\s\S]{0,18}?(හතරක්|හතර)/.test(text) || /(හතරක්|හතර)\s*කාමර/.test(text)) return '4';
   if (/කාමර[\s\S]{0,18}?(තුනක්|තුන)/.test(text) || /(තුනක්|තුන)\s*කාමර/.test(text)) return '3';
@@ -113,13 +110,11 @@ function parseSpokenTextToAd(transcript: string): ParsedVoiceAdData {
     description: clean,
   };
 
-  // 1. Price (digits + Sinhala number words)
   const parsedPrice = extractSinhalaPrice(clean);
   if (parsedPrice) {
     result.price = String(parsedPrice);
   }
 
-  // 2. Property Type
   if (/annex|ඇනෙක්ස්|ඇනෙක්සිය/.test(lower)) {
     result.propType = 'Annex';
   } else if (/boarding|බෝඩිම|බෝඩින්/.test(lower)) {
@@ -134,13 +129,11 @@ function parseSpokenTextToAd(transcript: string): ParsedVoiceAdData {
     result.propType = 'House';
   }
 
-  // 3. Bedrooms (digits + Sinhala word counts)
   const parsedBeds = extractBedroomCount(clean);
   if (parsedBeds) {
     result.bedrooms = parsedBeds;
   }
 
-  // 4. Bathrooms
   const bathMatch =
     lower.match(/(\d+)\s*(?:bath|bathroom|bathrooms|නාන කාමර|බාත්රූම්)/) ||
     lower.match(/(?:නාන කාමර|බාත්රූම්)\s*(\d+)/);
@@ -148,7 +141,6 @@ function parseSpokenTextToAd(transcript: string): ParsedVoiceAdData {
     result.bathrooms = bathMatch[1];
   }
 
-  // 5. City & District
   for (const entry of CITY_DISTRICT_MAP) {
     if (entry.keywords.some((kw) => lower.includes(kw))) {
       result.city = entry.city;
@@ -157,7 +149,6 @@ function parseSpokenTextToAd(transcript: string): ParsedVoiceAdData {
     }
   }
 
-  // 6. Clean Title Suggestion
   const typeLabel = result.propType || 'Property';
   const bedPrefix = result.bedrooms ? `${result.bedrooms} Bedroom ` : '';
   const locSuffix = result.city ? ` in ${result.city}` : result.district ? ` in ${result.district}` : '';
@@ -166,7 +157,7 @@ function parseSpokenTextToAd(transcript: string): ParsedVoiceAdData {
   return result;
 }
 
-export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
+export default function VoiceAdInput({ onApplyParsedData, compact = false }: VoiceAdInputProps) {
   const recognitionRef = useRef<any>(null);
   const [supported, setSupported] = useState(true);
   const [listening, setListening] = useState(false);
@@ -199,9 +190,9 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
     recognition.onerror = (event: any) => {
       setListening(false);
       if (event.error === 'not-allowed') {
-        setErrorMsg('මයික්‍රෆෝනය (Microphone) සඳහා බ්‍රව්සරයේ අවසර ලබා දෙන්න.');
+        setErrorMsg('මයික්‍රෆෝනය සඳහා බ්‍රව්සරයේ අවසර ලබා දෙන්න.');
       } else if (event.error !== 'aborted') {
-        setErrorMsg('හඬ හඳුනාගැනීමේදී දෝෂයක් ඇති විය. නැවත උත්සාහ කරන්න.');
+        setErrorMsg('හඬ හඳුනාගැනීමේදී දෝෂයක් ඇති විය.');
       }
     };
 
@@ -255,11 +246,11 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
   return (
     <div
       style={{
-        background: 'linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)',
-        border: '1.5px solid #a7f3d0',
-        borderRadius: '16px',
-        padding: '16px',
-        marginBottom: '20px',
+        background: compact ? '#f0fdf4' : 'linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)',
+        border: '1px solid #a7f3d0',
+        borderRadius: compact ? '10px' : '16px',
+        padding: compact ? '10px 12px' : '16px',
+        marginBottom: compact ? '10px' : '20px',
       }}
     >
       <div
@@ -267,31 +258,33 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: '10px',
+          gap: '8px',
           flexWrap: 'wrap',
         }}
       >
-        <div>
-          <div style={{ fontSize: '15px', fontWeight: 800, color: '#065f46' }}>
-            🎙️ කටහඬින් දැන්වීම පුරවන්න (Voice-to-Ad — Free)
-          </div>
-          <div style={{ fontSize: '12px', color: '#047857', marginTop: '2px' }}>
-            උදා: &ldquo;මහනුවර පේරාදෙණියේ කාමර 3ක ගෙයක් කුලියට දීමට ඇත, කුලිය 45000යි&rdquo;
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: compact ? '13px' : '15px', fontWeight: 800, color: '#065f46' }}>
+            🎙️ Voice Auto-Fill
+          </span>
+          {listening && (
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#dc2626' }}>
+              🔴 සවන් දෙමින් පවතී...
+            </span>
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <select
             value={lang}
             onChange={(e) => setLang(e.target.value as 'si-LK' | 'en-US')}
             disabled={listening}
             style={{
-              padding: '7px 10px',
-              borderRadius: '10px',
+              padding: '5px 8px',
+              borderRadius: '8px',
               border: '1px solid #6ee7b7',
               background: '#ffffff',
               color: '#065f46',
-              fontSize: '12.5px',
+              fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
             }}
@@ -307,63 +300,37 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
               background: listening ? '#dc2626' : '#059669',
               color: '#ffffff',
               border: 'none',
-              borderRadius: '10px',
-              padding: '8px 14px',
-              fontSize: '13px',
+              borderRadius: '8px',
+              padding: '6px 12px',
+              fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 4px 10px rgba(5, 150, 105, 0.25)',
             }}
           >
-            <span>{listening ? '⏹️ නවත්වන්න' : '🎤 කතා කරන්න'}</span>
+            {listening ? '⏹️ Stop' : '🎤 කතා කරන්න'}
           </button>
         </div>
       </div>
 
-      {listening && (
-        <div
-          style={{
-            marginTop: '10px',
-            fontSize: '12px',
-            fontWeight: 700,
-            color: '#dc2626',
-          }}
-        >
-          🔴 සවන් දෙමින් පවතී... දැන් පැහැදිලිව කතා කරන්න.
-        </div>
-      )}
-
       {errorMsg && (
-        <div
-          style={{
-            marginTop: '10px',
-            fontSize: '12px',
-            color: '#b91c1c',
-            background: '#fef2f2',
-            padding: '8px 10px',
-            borderRadius: '8px',
-          }}
-        >
+        <div style={{ marginTop: '8px', fontSize: '11.5px', color: '#b91c1c' }}>
           ⚠️ {errorMsg}
         </div>
       )}
 
       {(transcript || listening) && (
-        <div style={{ marginTop: '12px' }}>
+        <div style={{ marginTop: '8px' }}>
           <textarea
             rows={2}
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
-            placeholder="ඔබ කියන දේ මෙතන සටහන් වේ..."
+            placeholder="ඔබ කියන දේ මෙහි පෙන්වයි..."
             style={{
               width: '100%',
-              borderRadius: '10px',
+              borderRadius: '8px',
               border: '1px solid #a7f3d0',
-              padding: '9px 12px',
-              fontSize: '13px',
+              padding: '7px 10px',
+              fontSize: '12.5px',
               color: '#0f172a',
               background: '#ffffff',
               outline: 'none',
@@ -371,7 +338,7 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
             }}
           />
 
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: '6px', marginTop: '6px', justifyContent: 'flex-end' }}>
             <button
               type="button"
               onClick={() => setTranscript('')}
@@ -379,9 +346,9 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
                 background: '#ffffff',
                 border: '1px solid #cbd5e1',
                 color: '#475569',
-                borderRadius: '8px',
-                padding: '6px 12px',
-                fontSize: '12px',
+                borderRadius: '7px',
+                padding: '5px 10px',
+                fontSize: '11.5px',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -396,14 +363,14 @@ export default function VoiceAdInput({ onApplyParsedData }: VoiceAdInputProps) {
                 background: '#0f172a',
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: '8px',
-                padding: '6px 14px',
-                fontSize: '12.5px',
+                borderRadius: '7px',
+                padding: '5px 12px',
+                fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
-              ✨ Form එකට Auto-Fill කරන්න
+              ✨ Auto-Fill Form
             </button>
           </div>
         </div>
