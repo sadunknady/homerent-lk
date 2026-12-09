@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-// Backend සඳහා Supabase Service Role Key එක භාවිතා කරන්න
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// Build time crash එක නැති කිරීමට function එකක් ඇතුළේ client එක සෑදීම
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error('Missing Supabase URL or Service Role Key');
+  }
+
+  return createClient(url, serviceKey);
+}
 
 // 1. Meta Webhook Verification (GET Request)
 export async function GET(req: NextRequest) {
@@ -34,6 +40,7 @@ export async function POST(req: NextRequest) {
       const match = textBody.match(/HR-\d{4}/i);
       if (match) {
         const code = match[0].toUpperCase();
+        const supabaseAdmin = getSupabaseAdmin();
 
         // ඩේටාබේස් එකේ status එක 'verified' ලෙස වෙනස් කිරීම
         await supabaseAdmin
