@@ -187,17 +187,20 @@ export default function Home() {
       return 0;
     });
 
-  const mapProperties: MapProperty[] = filteredProperties.map((p) => ({
-    id: String(p.id),
+  const mapProperties: MapProperty[] = filteredProperties
+  .filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number')
+  .map((p) => ({
+    id: p.id,
     title: p.title,
-    price: Number(p.price) || 0,
-    district: p.city || 'Sri Lanka',
+    price: p.price,
+    district: p.district,
     city: p.city,
     lat: p.lat,
     lng: p.lng,
-    image_url: p.mainImage,
-    whatsapp: p.whatsapp_phone || p.whatsapp || p.contact_phone || p.phone,
+    image_url: p.image_url,
+    whatsapp: p.whatsapp_phone || p.whatsapp,
     prop_type: p.prop_type,
+    nearby_places: p.nearby_places || [],
   }));
 
   return (

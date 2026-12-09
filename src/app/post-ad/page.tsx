@@ -2,8 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import Header from '@/components/Header';
+import type { NearbyPlace } from '@/components/PropertyMap';
+
+const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), {
+  ssr: false,
+});
 
 const QUICK_FEATURES = [
   { label: '🚪 වෙනම ඇතුල්වීම (Separate Entrance)', text: 'Separate entrance available.' },
@@ -12,10 +18,13 @@ const QUICK_FEATURES = [
   { label: '🌿 නිස්කලංක පරිසරය (Calm Environment)', text: 'Located in a safe, quiet residential area.' },
 ];
 
+const DEFAULT_PROPERTY_IMAGE =
+  'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=700&q=80';
+
 export default function PostAdPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
-  const [agentProfile, setAgentProfile] = useState<any>(null); // 👈 Agent තොරතුරු සඳහා
+  const [agentProfile, setAgentProfile] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -33,6 +42,11 @@ export default function PostAdPage() {
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
+
+  // Map Pin & Auto Nearby Facilities States
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
+  const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
 
   // Structured Dropdown States
   const [keyMoney, setKeyMoney] = useState('');
@@ -55,7 +69,6 @@ export default function PostAdPage() {
       setUser(currentUser);
 
       if (currentUser?.email) {
-        // 👈 ලොග් වී සිටින පුද්ගලයා Registered Agent කෙනෙක්දැයි පරීක්ෂා කිරීම
         const { data: agentData } = await supabase
           .from('agents')
           .select('*')
@@ -156,6 +169,9 @@ export default function PostAdPage() {
         uploadedImageUrls.push(publicUrlData.publicUrl);
       }
 
+      const finalImages =
+        uploadedImageUrls.length > 0 ? uploadedImageUrls : [DEFAULT_PROPERTY_IMAGE];
+
       const propertyData = {
         title,
         prop_type: propType,
@@ -170,13 +186,14 @@ export default function PostAdPage() {
         contact_name: contactName,
         contact_phone: contactPhone,
         whatsapp_phone: whatsappPhone || null,
-        agent_code: agentProfile ? agentProfile.agent_code : null, // 👈 Agent ID එක ස්වයංක්‍රීයවම යැවේ
+        agent_code: agentProfile ? agentProfile.agent_code : null,
         user_email: currentUser?.email || null,
         status: 'pending',
-        images:
-          uploadedImageUrls.length > 0
-            ? uploadedImageUrls
-            : ['https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=700&q=80'],
+        lat: lat ?? null,
+        lng: lng ?? null,
+        nearby_places: nearbyPlaces,
+        image_url: finalImages[0],
+        images: finalImages,
       };
 
       const { error: insertError } = await supabase.from('properties').insert([propertyData]);
@@ -305,9 +322,9 @@ export default function PostAdPage() {
               </div>
             </div>
 
-            {/* 2. Location & Rent */}
+            {/* 2. Location, Map Pin & Rent */}
             <div style={{ background: '#f8fafc', padding: '18px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <h3 style={{ margin: '0 0 14px', fontSize: '15.5px', color: '#0f172a' }}>2️⃣ ප්‍රදේශය සහ මාසික කුලිය (Location & Rent)</h3>
+              <h3 style={{ margin: '0 0 14px', fontSize: '15.5px', color: '#0f172a' }}>2️⃣ ප්‍රදේශය, Map Pin සහ මාසික කුලිය (Location & Rent)</h3>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                 <div>
@@ -330,10 +347,22 @@ export default function PostAdPage() {
                 </div>
               </div>
 
-              <div>
+              <div style={{ marginBottom: '16px' }}>
                 <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 600, color: '#1e293b', marginBottom: '6px' }}>ප්‍රදේශය / පාර (Street / Suburb) <span style={{ color: '#ef4444' }}>*</span></label>
                 <input type="text" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="උදා: Peradeniya Road, Katugastota" style={{ width: '100%', padding: '11px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
               </div>
+
+              {/* Interactive Map Pin + Auto Nearby Places */}
+              <LocationPickerMap
+                lat={lat}
+                lng={lng}
+                nearbyPlaces={nearbyPlaces}
+                onLocationChange={(data) => {
+                  setLat(data.lat);
+                  setLng(data.lng);
+                  setNearbyPlaces(data.nearbyPlaces);
+                }}
+              />
             </div>
 
             {/* 3. Features & Description */}

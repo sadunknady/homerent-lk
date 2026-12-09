@@ -1,8 +1,16 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import {
+  Map as MapLibreMap,
+  Marker,
+  Popup,
+  LngLatBounds,
+  setWorkerUrl,
+  getVersion,
+  type StyleSpecification,
+} from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { supabase } from '@/lib/supabase';
 
 export interface NearbyPlace {
@@ -54,167 +62,168 @@ function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-export default function PropertyMap({ properties, onSelectProperty }: PropertyMapProps) {
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
-  const baseLayerRef = useRef<L.TileLayer | null>(null);
-  const labelLayerRef = useRef<L.TileLayer | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const nearbyLayerRef = useRef<L.LayerGroup | null>(null);
+const SATELLITE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    esriSat: {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      attribution: 'Tiles &copy; Esri',
+    },
+    esriLabels: {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+    },
+  },
+  layers: [
+    { id: 'sat-layer', type: 'raster', source: 'esriSat' },
+    { id: 'labels-layer', type: 'raster', source: 'esriLabels' },
+  ],
+};
 
-  // Instant in-memory cache so re-clicking any pin is 0ms
+const GOOGLE_STYLE_URL = 'https://tiles.openfreemap.org/styles/bright';
+
+export default function PropertyMap({ properties, onSelectProperty }: PropertyMapProps) {
+  if (typeof window !== 'undefined') {
+    setWorkerUrl(
+      `https://cdn.jsdelivr.net/npm/maplibre-gl@${getVersion()}/dist/maplibre-gl-worker.mjs`
+    );
+  }
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<MapLibreMap | null>(null);
+  const propertyMarkersRef = useRef<Marker[]>([]);
+  const nearbyMarkersRef = useRef<Marker[]>([]);
   const nearbyCacheRef = useRef<Record<string, NearbyPlace[]>>({});
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [layerMode, setLayerMode] = useState<MapLayerMode>('street');
+  const [is3DTilt, setIs3DTilt] = useState(false);
   const [activeProperty, setActiveProperty] = useState<MapProperty | null>(null);
 
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
 
-  // Helper to render nearby facility badges on the map
+  const clearNearbyMarkers = () => {
+    nearbyMarkersRef.current.forEach((m) => m.remove());
+    nearbyMarkersRef.current = [];
+  };
+
   const plotNearbyPinsOnMap = (places: NearbyPlace[]) => {
-    const nearbyLayer = nearbyLayerRef.current;
-    if (!nearbyLayer) return;
-    nearbyLayer.clearLayers();
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    clearNearbyMarkers();
 
     places.forEach((place) => {
-      const facilityIcon = L.divIcon({
-        className: 'nearby-facility-pin',
-        html: `
-          <div style="
-            background: #ffffff;
-            border: 2px solid #2563eb;
-            border-radius: 999px;
-            padding: 3px 7px;
-            font-size: 11px;
-            font-weight: 700;
-            color: #1e293b;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
-            white-space: nowrap;
-            display: inline-flex;
-            align-items: center;
-            gap: 3px;
-          ">
-            <span>${place.icon}</span>
-            <span>${formatDistance(place.distanceMeters)}</span>
-          </div>
-        `,
-        iconSize: [74, 26],
-        iconAnchor: [37, 13],
-      });
+      const el = document.createElement('div');
+      el.innerHTML = `
+        <div style="
+          background: #ffffff;
+          border: 2px solid #2563eb;
+          border-radius: 999px;
+          padding: 3px 8px;
+          font-size: 11px;
+          font-weight: 700;
+          color: #1e293b;
+          box-shadow: 0 3px 8px rgba(0,0,0,0.22);
+          white-space: nowrap;
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          cursor: pointer;
+        ">
+          <span>${place.icon}</span>
+          <span>${formatDistance(place.distanceMeters)}</span>
+        </div>
+      `;
 
-      L.marker([place.lat, place.lng], { icon: facilityIcon })
-        .bindTooltip(
-          `<div style="font-family: system-ui, sans-serif; font-size: 12px;">
-            <strong>${place.icon} ${place.name}</strong><br/>
-            <span style="color:#64748b;">දුර: ${formatDistance(place.distanceMeters)}</span>
-          </div>`,
-          { direction: 'top' }
-        )
-        .addTo(nearbyLayer);
+      const popup = new Popup({ offset: 18, closeButton: false }).setHTML(
+        `<div style="font-family: system-ui, sans-serif; font-size: 12px;">
+          <strong>${place.icon} ${place.name}</strong><br/>
+          <span style="color:#64748b;">දුර: ${formatDistance(place.distanceMeters)}</span>
+        </div>`
+      );
+
+      const marker = new Marker({ element: el })
+        .setLngLat([place.lng, place.lat])
+        .setPopup(popup)
+        .addTo(map);
+
+      nearbyMarkersRef.current.push(marker);
     });
   };
 
-  // 1. Initialize Leaflet Map once
+  // 1. Initialize MapLibre GL Map
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    const map = L.map(mapContainerRef.current, {
-      center: [7.8731, 80.7718],
+    const map = new MapLibreMap({
+      container: mapContainerRef.current,
+      style: GOOGLE_STYLE_URL,
+      center: [80.7718, 7.8731],
       zoom: 8,
-      zoomControl: false,
+      pitch: 0,
+      bearing: 0,
     });
 
-    const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    const markersLayer = L.layerGroup().addTo(map);
-    const nearbyLayer = L.layerGroup().addTo(map);
-
     mapInstanceRef.current = map;
-    baseLayerRef.current = streetLayer;
-    markersLayerRef.current = markersLayer;
-    nearbyLayerRef.current = nearbyLayer;
-
-    const resizeTimer = setTimeout(() => {
-      map.invalidateSize();
-    }, 250);
 
     return () => {
-      clearTimeout(resizeTimer);
+      clearNearbyMarkers();
+      propertyMarkersRef.current.forEach((m) => m.remove());
+      propertyMarkersRef.current = [];
       map.remove();
       mapInstanceRef.current = null;
-      baseLayerRef.current = null;
-      labelLayerRef.current = null;
-      markersLayerRef.current = null;
-      nearbyLayerRef.current = null;
     };
   }, []);
 
-  // 2. Switch between Street Map & Satellite View
+  // 2. Switch between Google-style Street Map & Satellite View
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    if (baseLayerRef.current) {
-      map.removeLayer(baseLayerRef.current);
-      baseLayerRef.current = null;
-    }
-    if (labelLayerRef.current) {
-      map.removeLayer(labelLayerRef.current);
-      labelLayerRef.current = null;
-    }
-
     if (layerMode === 'satellite') {
-      const satLayer = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Tiles &copy; Esri & OpenStreetMap',
-          maxZoom: 19,
-        }
-      ).addTo(map);
-
-      const labels = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-        {
-          maxZoom: 19,
-        }
-      ).addTo(map);
-
-      baseLayerRef.current = satLayer;
-      labelLayerRef.current = labels;
+      map.setStyle(SATELLITE_STYLE);
     } else {
-      const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      }).addTo(map);
-      baseLayerRef.current = streetLayer;
+      map.setStyle(GOOGLE_STYLE_URL);
     }
   }, [layerMode]);
 
-  // 3. Instant DB/Cache Lookup First -> Overpass Fallback + Auto-Save to Supabase
+  // 3. Toggle 3D Perspective Tilt
+  const toggle3DTilt = () => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const next = !is3DTilt;
+    setIs3DTilt(next);
+    map.easeTo({
+      pitch: next ? 48 : 0,
+      bearing: next ? -12 : 0,
+      duration: 600,
+    });
+  };
+
+  // 4. Instant DB/Cache Lookup -> Overpass Fallback + Auto-Save to Supabase
   useEffect(() => {
-    if (nearbyLayerRef.current) {
-      nearbyLayerRef.current.clearLayers();
-    }
+    clearNearbyMarkers();
 
     if (!activeProperty) {
       setNearbyPlaces([]);
       return;
     }
 
-    // Step A: Check if already saved in Supabase DB row (0ms instant!)
     if (Array.isArray(activeProperty.nearby_places) && activeProperty.nearby_places.length > 0) {
       setNearbyPlaces(activeProperty.nearby_places);
       plotNearbyPinsOnMap(activeProperty.nearby_places);
       return;
     }
 
-    // Step B: Check in-memory session cache (0ms instant!)
     if (nearbyCacheRef.current[activeProperty.id]) {
       const cached = nearbyCacheRef.current[activeProperty.id];
       setNearbyPlaces(cached);
@@ -224,7 +233,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
 
     let cancelled = false;
 
-    const fetchAndCacheNearbyFacilities = async () => {
+    const fetchAndCacheNearby = async () => {
       setLoadingNearby(true);
       setNearbyPlaces([]);
 
@@ -305,15 +314,14 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
           }
         });
 
-        const orderedCategories: NearbyPlace['category'][] = [
+        const order: NearbyPlace['category'][] = [
           'station',
           'bus',
           'supermarket',
           'hospital',
           'school',
         ];
-
-        const results = orderedCategories
+        const results = order
           .map((cat) => categorized[cat])
           .filter((item): item is NearbyPlace => Boolean(item));
 
@@ -321,7 +329,6 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         setNearbyPlaces(results);
         plotNearbyPinsOnMap(results);
 
-        // Save to Supabase DB in background so future clicks are instant for all users
         if (results.length > 0) {
           supabase
             .from('properties')
@@ -336,86 +343,100 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
       }
     };
 
-    fetchAndCacheNearbyFacilities();
-
+    fetchAndCacheNearby();
     return () => {
       cancelled = true;
     };
   }, [activeProperty]);
 
-  // 4. Render Green Google-style Teardrop Pins
+  // 5. Render Green Google-Style Teardrop Pins
   useEffect(() => {
     const map = mapInstanceRef.current;
-    const markersLayer = markersLayerRef.current;
-    if (!map || !markersLayer) return;
+    if (!map) return;
 
-    markersLayer.clearLayers();
-    const bounds: L.LatLngExpression[] = [];
+    propertyMarkersRef.current.forEach((m) => m.remove());
+    propertyMarkersRef.current = [];
+
+    const bounds = new LngLatBounds();
+    let hasValidBounds = false;
 
     properties.forEach((prop) => {
       if (typeof prop.lat !== 'number' || typeof prop.lng !== 'number') return;
 
       const isSelected = activeProperty?.id === prop.id;
 
-      const greenPinIcon = L.divIcon({
-        className: 'custom-green-google-pin',
-        html: `
-          <div style="
-            position: relative;
-            width: 38px;
-            height: 50px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.32));
-            cursor: pointer;
-            transform: ${isSelected ? 'translateY(-5px) scale(1.15)' : 'translateY(0) scale(1)'};
-            transition: transform 0.18s ease;
-          ">
-            <svg width="38" height="50" viewBox="0 0 36 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M18 1C9.16344 1 2 8.16344 2 17C2 28.5 18 46.5 18 46.5C18 46.5 34 28.5 34 17C34 8.16344 26.8366 1 18 1Z"
-                fill="${isSelected ? '#047857' : '#059669'}"
-                stroke="#ffffff"
-                stroke-width="2.4"
-              />
-              <circle cx="18" cy="17" r="6.5" fill="#ffffff" />
-            </svg>
-          </div>
-        `,
-        iconSize: [38, 50],
-        iconAnchor: [19, 48],
-        popupAnchor: [0, -46],
-      });
+      const el = document.createElement('div');
+      el.className = 'custom-green-google-pin';
+      el.innerHTML = `
+        <div style="
+          position: relative;
+          width: 38px;
+          height: 50px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.32));
+          cursor: pointer;
+          transform: ${isSelected ? 'translateY(-5px) scale(1.15)' : 'translateY(0) scale(1)'};
+          transition: transform 0.18s ease;
+        ">
+          <svg width="38" height="50" viewBox="0 0 36 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M18 1C9.16344 1 2 8.16344 2 17C2 28.5 18 46.5 18 46.5C18 46.5 34 28.5 34 17C34 8.16344 26.8366 1 18 1Z"
+              fill="${isSelected ? '#047857' : '#059669'}"
+              stroke="#ffffff"
+              stroke-width="2.4"
+            />
+            <circle cx="18" cy="17" r="6.5" fill="#ffffff" />
+          </svg>
+        </div>
+      `;
 
-      const marker = L.marker([prop.lat, prop.lng], { icon: greenPinIcon });
-
-      marker.bindTooltip(
+      const hoverPopup = new Popup({
+        offset: [0, -44],
+        closeButton: false,
+        closeOnClick: false,
+      }).setHTML(
         `<div style="font-family: system-ui, sans-serif; font-weight: 700; color: #0f172a; padding: 2px 4px;">
           Rs. ${Number(prop.price).toLocaleString()} / mo
           <div style="font-weight: 500; font-size: 11px; color: #64748b;">${prop.title}</div>
-        </div>`,
-        { direction: 'top', offset: [0, -44] }
+        </div>`
       );
 
-      marker.on('click', () => {
-        setActiveProperty(prop);
-        map.setView([prop.lat, prop.lng], Math.max(map.getZoom(), 14), { animate: true });
-        if (onSelectProperty) {
-          onSelectProperty(prop);
-        }
+      el.addEventListener('mouseenter', () => {
+        hoverPopup.setLngLat([prop.lng, prop.lat]).addTo(map);
+      });
+      el.addEventListener('mouseleave', () => {
+        hoverPopup.remove();
       });
 
-      marker.addTo(markersLayer);
-      bounds.push([prop.lat, prop.lng]);
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hoverPopup.remove();
+        setActiveProperty(prop);
+        map.flyTo({
+          center: [prop.lng, prop.lat],
+          zoom: Math.max(map.getZoom(), 14.5),
+          duration: 700,
+        });
+        if (onSelectProperty) onSelectProperty(prop);
+      });
+
+      const marker = new Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([prop.lng, prop.lat])
+        .addTo(map);
+
+      propertyMarkersRef.current.push(marker);
+      bounds.extend([prop.lng, prop.lat]);
+      hasValidBounds = true;
     });
 
-    if (bounds.length > 0 && !activeProperty) {
-      map.fitBounds(L.latLngBounds(bounds), { padding: [55, 55], maxZoom: 13 });
+    if (hasValidBounds && !activeProperty) {
+      map.fitBounds(bounds, { padding: 60, maxZoom: 13.5, duration: 500 });
     }
   }, [properties, activeProperty, onSelectProperty]);
 
-  // 5. Free Nominatim Location Search
+  // 6. Free Nominatim Location Search
   const handleLocationSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim() || !mapInstanceRef.current) return;
@@ -431,7 +452,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
       if (data && data.length > 0) {
         const lat = parseFloat(data[0].lat);
         const lon = parseFloat(data[0].lon);
-        mapInstanceRef.current.setView([lat, lon], 15);
+        mapInstanceRef.current.flyTo({ center: [lon, lat], zoom: 15, duration: 800 });
       } else {
         alert('එම ස්ථානය සොයාගත නොහැකි විය. වෙනත් නගරයක් උත්සාහ කරන්න.');
       }
@@ -442,7 +463,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
     }
   };
 
-  // 6. Near Me (GPS)
+  // 7. Near Me (GPS)
   const handleNearMe = () => {
     if (!navigator.geolocation || !mapInstanceRef.current) {
       alert('ඔබගේ බ්‍රව්සරය GPS සඳහා සහාය නොදක්වයි.');
@@ -450,7 +471,11 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        mapInstanceRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 15);
+        mapInstanceRef.current?.flyTo({
+          center: [pos.coords.longitude, pos.coords.latitude],
+          zoom: 15,
+          duration: 800,
+        });
       },
       () => {
         alert('ඔබගේ ස්ථානය (Location) ලබාගැනීමට අවසර දෙන්න.');
@@ -458,16 +483,12 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
     );
   };
 
-  const handleZoomIn = () => mapInstanceRef.current?.zoomIn();
-  const handleZoomOut = () => mapInstanceRef.current?.zoomOut();
-
   const focusNearbyPlace = (place: NearbyPlace) => {
     if (!mapInstanceRef.current || !activeProperty) return;
-    const bounds = L.latLngBounds([
-      [activeProperty.lat, activeProperty.lng],
-      [place.lat, place.lng],
-    ]);
-    mapInstanceRef.current.fitBounds(bounds, { padding: [70, 70], maxZoom: 16 });
+    const b = new LngLatBounds();
+    b.extend([activeProperty.lng, activeProperty.lat]);
+    b.extend([place.lng, place.lat]);
+    mapInstanceRef.current.fitBounds(b, { padding: 80, maxZoom: 16, duration: 600 });
   };
 
   return (
@@ -485,19 +506,19 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         .custom-green-google-pin:hover > div {
           transform: translateY(-5px) scale(1.12) !important;
         }
-        .google-style-street-tiles .leaflet-tile-pane {
-          filter: contrast(1.03) saturate(1.12);
+        .maplibregl-ctrl-bottom-right {
+          display: none !important;
         }
       `}</style>
 
-      {/* Google Maps Style Floating Pill Search Bar (Top Left) */}
+      {/* Google Maps Style Floating Pill Search Bar */}
       <div
         style={{
           position: 'absolute',
           top: '14px',
           left: '14px',
           right: '14px',
-          zIndex: 500,
+          zIndex: 10,
           display: 'flex',
           gap: '10px',
           flexWrap: 'wrap',
@@ -573,14 +594,10 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         </form>
       </div>
 
-      {/* Leaflet Map Canvas */}
-      <div
-        ref={mapContainerRef}
-        className={layerMode === 'street' ? 'google-style-street-tiles' : ''}
-        style={{ width: '100%', height: '560px', zIndex: 1 }}
-      />
+      {/* MapLibre Vector Canvas */}
+      <div ref={mapContainerRef} style={{ width: '100%', height: '560px' }} />
 
-      {/* Google Maps Style Bottom-Left Layer Switcher Thumbnail */}
+      {/* Google Maps Style Bottom-Left Layer Switcher (Map / Satellite) */}
       {!activeProperty && (
         <button
           type="button"
@@ -589,7 +606,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
             position: 'absolute',
             bottom: '18px',
             left: '16px',
-            zIndex: 500,
+            zIndex: 10,
             width: '76px',
             height: '76px',
             borderRadius: '12px',
@@ -632,18 +649,41 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         </button>
       )}
 
-      {/* Google Maps Style Bottom-Right Controls */}
+      {/* Google Maps Style Bottom-Right Controls (3D Tilt + GPS Target + Zoom +/-) */}
       <div
         style={{
           position: 'absolute',
           bottom: '22px',
           right: '14px',
-          zIndex: 500,
+          zIndex: 10,
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
         }}
       >
+        <button
+          type="button"
+          onClick={toggle3DTilt}
+          title="3D Perspective Angle"
+          style={{
+            width: '38px',
+            height: '38px',
+            borderRadius: '10px',
+            background: is3DTilt ? '#059669' : '#ffffff',
+            color: is3DTilt ? '#ffffff' : '#0f172a',
+            border: 'none',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
+            cursor: 'pointer',
+            fontSize: '12px',
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {is3DTilt ? '2D' : '3D'}
+        </button>
+
         <button
           type="button"
           onClick={handleNearMe}
@@ -678,7 +718,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         >
           <button
             type="button"
-            onClick={handleZoomIn}
+            onClick={() => mapInstanceRef.current?.zoomIn()}
             title="Zoom in"
             style={{
               width: '38px',
@@ -696,7 +736,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
           </button>
           <button
             type="button"
-            onClick={handleZoomOut}
+            onClick={() => mapInstanceRef.current?.zoomOut()}
             title="Zoom out"
             style={{
               width: '38px',
@@ -721,7 +761,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
             position: 'absolute',
             bottom: '16px',
             left: '16px',
-            zIndex: 500,
+            zIndex: 10,
             maxWidth: '410px',
             width: 'calc(100% - 76px)',
             background: 'rgba(255, 255, 255, 0.98)',
@@ -832,7 +872,6 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
             </div>
           </div>
 
-          {/* Nearby Essential Facilities Section */}
           <div
             style={{
               marginTop: '10px',
@@ -859,7 +898,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
                     key={place.id}
                     type="button"
                     onClick={() => focusNearbyPlace(place)}
-                    title={`${place.name} (${formatDistance(place.distanceMeters)}) - සිතියමේ පෙන්වන්න`}
+                    title={`${place.name} (${formatDistance(place.distanceMeters)})`}
                     style={{
                       background: '#f8fafc',
                       border: '1px solid #cbd5e1',
