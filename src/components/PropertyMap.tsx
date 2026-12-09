@@ -113,6 +113,8 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
   const propertyMarkersRef = useRef<Marker[]>([]);
   const nearbyMarkersRef = useRef<Marker[]>([]);
   const nearbyCacheRef = useRef<Record<string, NearbyPlace[]>>({});
+  const userFocusedRef = useRef(false);
+  const hasInitialBoundsRef = useRef(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -193,6 +195,62 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
       propertyMarkersRef.current = [];
       map.remove();
       mapInstanceRef.current = null;
+    };
+  }, []);
+
+  // 1b. Focus map on user's location (GPS -> Free IP City -> Properties fallback)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    let cancelled = false;
+
+    const focusByIp = async () => {
+      try {
+        const res = await fetch('https://ipwho.is/');
+        const data = await res.json();
+        if (
+          !cancelled &&
+          !userFocusedRef.current &&
+          data?.success &&
+          typeof data.latitude === 'number' &&
+          typeof data.longitude === 'number'
+        ) {
+          userFocusedRef.current = true;
+          map.flyTo({
+            center: [data.longitude, data.latitude],
+            zoom: 13,
+            duration: 800,
+          });
+        }
+      } catch {
+        // Silent fallback
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!cancelled) {
+            userFocusedRef.current = true;
+            map.flyTo({
+              center: [pos.coords.longitude, pos.coords.latitude],
+              zoom: 14,
+              duration: 800,
+            });
+          }
+        },
+        () => {
+          focusByIp();
+        },
+        { timeout: 5000, maximumAge: 300000 }
+      );
+    } else {
+      focusByIp();
+    }
+
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -405,13 +463,22 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
       `;
 
       const hoverPopup = new Popup({
-        offset: [0, -44],
+        offset: [0, -46],
         closeButton: false,
         closeOnClick: false,
+        maxWidth: '210px',
+        className: 'compact-hover-popup',
       }).setHTML(
-        `<div style="font-family: system-ui, sans-serif; font-weight: 700; color: #0f172a; padding: 2px 4px;">
-          Rs. ${Number(prop.price).toLocaleString()} / mo
-          <div style="font-weight: 500; font-size: 11px; color: #64748b;">${prop.title}</div>
+        `<div style="font-family: system-ui, sans-serif; line-height: 1.3;">
+          <div style="font-weight: 800; font-size: 13px; color: #059669; white-space: nowrap;">
+            Rs. ${Number(prop.price).toLocaleString()}<span style="font-weight: 500; font-size: 10.5px; color: #64748b;"> / mo</span>
+          </div>
+          <div style="font-weight: 600; font-size: 11.5px; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 185px; margin-top: 1px;">
+            ${prop.title}
+          </div>
+          <div style="font-size: 10.5px; color: #64748b; margin-top: 1px;">
+            📍 ${prop.city || prop.district}
+          </div>
         </div>`
       );
 
@@ -443,7 +510,13 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
       hasValidBounds = true;
     });
 
-    if (hasValidBounds && !activeProperty) {
+    if (
+      hasValidBounds &&
+      !activeProperty &&
+      !userFocusedRef.current &&
+      !hasInitialBoundsRef.current
+    ) {
+      hasInitialBoundsRef.current = true;
       map.fitBounds(bounds, { padding: 60, maxZoom: 13.5, duration: 500 });
     }
   }, [properties, activeProperty, onSelectProperty]);
@@ -483,6 +556,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        userFocusedRef.current = true;
         mapInstanceRef.current?.flyTo({
           center: [pos.coords.longitude, pos.coords.latitude],
           zoom: 15,
