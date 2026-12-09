@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import Header from '@/components/Header';
+import VoiceAdInput, { type ParsedVoiceAdData } from '@/components/VoiceAdInput';
 import type { NearbyPlace } from '@/components/PropertyMap';
 
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), {
@@ -20,6 +21,27 @@ const QUICK_FEATURES = [
 
 const DEFAULT_PROPERTY_IMAGE =
   'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=700&q=80';
+
+const SUPPORTED_CITIES = [
+  'Kandy',
+  'Colombo',
+  'Negombo',
+  'Galle',
+  'Kurunegala',
+  'Matara',
+  'Gampaha',
+  'Kalutara',
+];
+
+const VOICE_GUIDE_HEADER =
+  '🎤 කතා කරන්න මෙහෙම (උදා: "මහනුවර පේරාදෙණියේ කාමර 3ක ගෙයක් කුලියට දීමට ඇත, මාසික කුලිය 45000යි")';
+
+const DEFAULT_DESCRIPTION_TEMPLATE = `${VOICE_GUIDE_HEADER}
+
+• විස්තරය (Details): 
+• ප්‍රධාන පාරට දුර (Distance to Main Road): 
+• ජලය හා විදුලිය (Water & Electricity): 
+• ඇතුල්වීම (Entrance): `;
 
 export default function PostAdPage() {
   const router = useRouter();
@@ -38,7 +60,7 @@ export default function PostAdPage() {
   const [beds, setBeds] = useState('2');
   const [baths, setBaths] = useState('1');
   const [area, setArea] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(DEFAULT_DESCRIPTION_TEMPLATE);
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
@@ -80,7 +102,9 @@ export default function PostAdPage() {
           setContactName(`${agentData.full_name} (${agentData.agency_name || 'Verified Agent'})`);
           setContactPhone(agentData.phone || '');
           setWhatsappPhone(agentData.whatsapp || '');
-          if (agentData.district) setCity(agentData.district);
+          if (agentData.district && SUPPORTED_CITIES.includes(agentData.district)) {
+            setCity(agentData.district);
+          }
         } else {
           const namePart = currentUser.email.split('@')[0];
           setContactName(namePart.charAt(0).toUpperCase() + namePart.slice(1));
@@ -92,13 +116,77 @@ export default function PostAdPage() {
     initPage();
   }, [router]);
 
+  const handleApplyVoiceData = (data: ParsedVoiceAdData) => {
+    if (data.title && !title.trim()) {
+      setTitle(data.title);
+    }
+
+    if (data.price) {
+      setPrice(data.price);
+    }
+
+    if (data.propType) {
+      if (data.propType === 'Boarding') {
+        setPropType('Boarding / Room');
+      } else if (data.propType === 'Commercial') {
+        setPropType('Commercial / Shop');
+      } else if (['House', 'Annex', 'Apartment'].includes(data.propType)) {
+        setPropType(data.propType);
+      }
+    }
+
+    if (data.bedrooms) {
+      const validBeds = ['1', '2', '3', '4'];
+      if (validBeds.includes(data.bedrooms)) {
+        setBeds(data.bedrooms);
+      } else if (Number(data.bedrooms) >= 5) {
+        setBeds('5+');
+      }
+    }
+
+    if (data.bathrooms) {
+      const validBaths = ['1', '2', '3'];
+      if (validBaths.includes(data.bathrooms)) {
+        setBaths(data.bathrooms);
+      } else if (Number(data.bathrooms) >= 4) {
+        setBaths('4+');
+      }
+    }
+
+    if (data.city) {
+      if (SUPPORTED_CITIES.includes(data.city)) {
+        setCity(data.city);
+      } else if (data.district && SUPPORTED_CITIES.includes(data.district)) {
+        setCity(data.district);
+      }
+      if (!address.trim()) {
+        setAddress(data.city);
+      }
+    }
+
+    if (data.description) {
+      const spokenText = data.description.trim();
+      setDescription((prev) => {
+        if (prev.includes('• විස්තරය (Details):')) {
+          return prev.replace(
+            /• විස්තරය \(Details\):.*/,
+            `• විස්තරය (Details): ${spokenText}`
+          );
+        }
+        return prev.trim()
+          ? `• විස්තරය (Details): ${spokenText}\n${prev.trim()}`
+          : `• විස්තරය (Details): ${spokenText}`;
+      });
+    }
+  };
+
   const updateDescriptionLine = (prefixKeyword: string, newLine: string) => {
     setDescription((prev) => {
       const cleanedLines = prev
         .split('\n')
         .filter((line) => !line.toLowerCase().includes(prefixKeyword.toLowerCase()));
 
-      const baseText = cleanedLines.join('\n').trim();
+      const baseText = cleanedLines.join('\n').trimEnd();
       if (!newLine) return baseText;
       return baseText ? `${baseText}\n${newLine}` : newLine;
     });
@@ -126,7 +214,7 @@ export default function PostAdPage() {
   const handleAddQuickFeature = (featureText: string) => {
     setDescription((prev) => {
       if (prev.includes(featureText)) return prev;
-      return prev.trim() ? `${prev.trim()}\n• ${featureText}` : `• ${featureText}`;
+      return prev.trimEnd() ? `${prev.trimEnd()}\n• ${featureText}` : `• ${featureText}`;
     });
   };
 
@@ -172,6 +260,16 @@ export default function PostAdPage() {
       const finalImages =
         uploadedImageUrls.length > 0 ? uploadedImageUrls : [DEFAULT_PROPERTY_IMAGE];
 
+      // Remove voice guide header and untouched blank template lines before saving
+      const cleanedDescription = description
+        .split('\n')
+        .filter(
+          (line) =>
+            !line.includes(VOICE_GUIDE_HEADER) && !/:\s*$/.test(line.trim())
+        )
+        .join('\n')
+        .trim();
+
       const propertyData = {
         title,
         prop_type: propType,
@@ -182,7 +280,7 @@ export default function PostAdPage() {
         beds,
         baths,
         area: area || 'Not specified',
-        description: description || 'Contact for more details.',
+        description: cleanedDescription || 'Contact for more details.',
         contact_name: contactName,
         contact_phone: contactPhone,
         whatsapp_phone: whatsappPhone || null,
@@ -237,6 +335,9 @@ export default function PostAdPage() {
               🏡 ඔබගේ දේපළ පිළිබඳ විස්තර ඇතුළත් කරන්න
             </h1>
           </div>
+
+          {/* Zero-Cost Voice-to-Ad Input Box */}
+          <VoiceAdInput onApplyParsedData={handleApplyVoiceData} />
 
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '22px' }}>
             {/* 1. Basic Details */}
@@ -427,7 +528,42 @@ export default function PostAdPage() {
                 ))}
               </div>
 
-              <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="වැඩිදුර විස්තර මෙහි සඳහන් කරන්න..." style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>
+                  📝 පහත Format එකේ ඉදිරියෙන් ඔබේ විස්තර ඇතුළත් කරන්න:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDescription(DEFAULT_DESCRIPTION_TEMPLATE)}
+                  style={{
+                    background: '#e2e8f0',
+                    color: '#334155',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 10px',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  📋 Format එක නැවත දාන්න
+                </button>
+              </div>
+
+              <textarea
+                rows={8}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="වැඩිදුර විස්තර මෙහි සඳහන් කරන්න..."
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '14px',
+                  lineHeight: 1.6,
+                }}
+              />
             </div>
 
             {/* 4. Photos & Contact */}
