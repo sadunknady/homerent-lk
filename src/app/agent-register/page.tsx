@@ -12,7 +12,7 @@ export default function AgentRegisterPage() {
 
   // Auth Tabs & States (Login vs Signup)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [authEmail, setAuthEmail] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -43,6 +43,9 @@ export default function AgentRegisterPage() {
     } else {
       const defaultName = currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
       setFullName(defaultName);
+      if (currentUser.email.endsWith('@phone.homerent.lk')) {
+        setPhone(currentUser.email.split('@')[0]);
+      }
     }
     setLoading(false);
   };
@@ -84,35 +87,44 @@ export default function AgentRegisterPage() {
     if (error) setAuthError(error.message);
   };
 
-  // Email & Password Login / Signup Handler
-  const handleEmailAuth = async (e: React.FormEvent) => {
+  // Phone Number & Password Login / Signup Handler
+  const handlePhoneAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthLoading(true);
     setAuthError(null);
     setAuthMessage(null);
 
+    const cleanPhone = phoneInput.trim();
+    if (!cleanPhone || cleanPhone.length < 9) {
+      setAuthError('කරුණාකර නිවැරදි දුරකථන අංකයක් ඇතුළත් කරන්න.');
+      setAuthLoading(false);
+      return;
+    }
+
+    const pseudoEmail = `${cleanPhone}@phone.homerent.lk`;
+
     try {
       if (authMode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({
-          email: authEmail,
+          email: pseudoEmail,
           password: authPassword,
         });
         if (error) throw error;
       } else {
         const { data, error } = await supabase.auth.signUp({
-          email: authEmail,
+          email: pseudoEmail,
           password: authPassword,
           options: {
-            emailRedirectTo: `${window.location.origin}/agent-register`,
+            data: { phone: cleanPhone },
           },
         });
         if (error) throw error;
         if (data?.user && !data.session) {
-          setAuthMessage('🎉 ඔබගේ Email ලිපිනයට තහවුරු කිරීමේ පණිවිඩයක් (Confirmation Link) එවා ඇත. එය ක්ලික් කර පිවිසෙන්න.');
+          setAuthMessage('🎉 ගිණුම සාර්ථකයි! දැන් ඔබට පිවිසිය හැක.');
         }
       }
     } catch (err: any) {
-      setAuthError(err.message);
+      setAuthError(err.message || 'පිවිසීමේදී දෝෂයක් ඇති විය.');
     } finally {
       setAuthLoading(false);
     }
@@ -133,17 +145,7 @@ export default function AgentRegisterPage() {
     setSubmitting(true);
     try {
       const newAgentCode = generateAgentCode();
-
-      console.log('Submitting agent data:', {
-        agent_code: newAgentCode,
-        full_name: fullName,
-        agency_name: agencyName || 'Independent Property Agent',
-        email: user.email,
-        phone,
-        whatsapp: whatsapp || phone,
-        district,
-        status: 'pending',
-      });
+      const userPhone = phone || (user.email.endsWith('@phone.homerent.lk') ? user.email.split('@')[0] : '');
 
       const { data, error } = await supabase
         .from('agents')
@@ -153,8 +155,8 @@ export default function AgentRegisterPage() {
             full_name: fullName,
             agency_name: agencyName || 'Independent Property Agent',
             email: user.email,
-            phone,
-            whatsapp: whatsapp || phone,
+            phone: userPhone,
+            whatsapp: whatsapp || userPhone,
             district,
             status: 'pending',
           },
@@ -162,15 +164,9 @@ export default function AgentRegisterPage() {
         .select()
         .single();
 
-      if (error) {
-        console.error('Supabase Insert Error:', error);
-        throw error;
-      }
-
-      console.log('Inserted successfully:', data);
+      if (error) throw error;
       setExistingAgent(data);
     } catch (err: any) {
-      console.error('Catch error:', err);
       alert('ලියාපදිංචි වීමේදී දෝෂයක් ඇති විය: ' + (err.message || JSON.stringify(err)));
     } finally {
       setSubmitting(false);
@@ -187,17 +183,17 @@ export default function AgentRegisterPage() {
           {loading ? (
             <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>⏳ පරීක්ෂා කරමින් පවතී...</div>
           ) : !user ? (
-            /* 1. AGENT LOGIN & SIGNUP PORTAL (Google + Email/Password) */
+            /* 1. AGENT LOGIN & SIGNUP PORTAL (Phone + Password & Google) */
             <div>
               <div style={{ textAlign: 'center', marginBottom: '22px' }}>
                 <div style={{ width: '56px', height: '56px', background: '#ecfdf5', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '28px', margin: '0 auto 12px' }}>
-                  🤝
+                  📞
                 </div>
                 <h1 style={{ margin: '0 0 6px', fontSize: '22px', color: '#0f172a', fontWeight: 800 }}>
                   HomeRent.lk Partner Agent Portal
                 </h1>
                 <p style={{ margin: 0, color: '#64748b', fontSize: '13.5px', lineHeight: 1.5 }}>
-                  දේපළ නියෝජිතයින් සඳහා වෙන්වූ විශේෂ පිවිසුම. Verified Agent ID එකක් සහ <strong>මාස 6ක් පුරා නොමිලේ දැන්වීම් පළ කිරීමේ</strong> පහසුකම ලබාගන්න.
+                  ඔබගේ ජංගම දුරකථන අංකය සහ මුරපදය මඟින් පහසුවෙන් ලියාපදිංචි වන්න හෝ පිවිසෙන්න.
                 </p>
               </div>
 
@@ -239,6 +235,80 @@ export default function AgentRegisterPage() {
                 </button>
               </div>
 
+              {authError && (
+                <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', border: '1px solid #fecaca' }}>
+                  ⚠️ {authError}
+                </div>
+              )}
+
+              {authMessage && (
+                <div style={{ background: '#ecfdf5', color: '#065f46', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', border: '1px solid #a7f3d0' }}>
+                  {authMessage}
+                </div>
+              )}
+
+              {/* Phone Number & Password Form */}
+              <form onSubmit={handlePhoneAuth} style={{ display: 'grid', gap: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1e293b', marginBottom: '5px' }}>
+                    ජංගම දුරකථන අංකය (Phone Number)
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    placeholder="0771234567"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1e293b', marginBottom: '5px' }}>
+                    මුරපදය (Password)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="අවම අක්ෂර 6ක්"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  style={{
+                    background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '13px',
+                    borderRadius: '10px',
+                    fontSize: '15px',
+                    fontWeight: 700,
+                    cursor: authLoading ? 'not-allowed' : 'pointer',
+                    marginTop: '4px',
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                  }}
+                >
+                  {authLoading
+                    ? '⏳ ක්‍රියාත්මක වෙමින් පවතී...'
+                    : authMode === 'login'
+                    ? '🚀 ගිණුමට පිවිසෙන්න (Sign In)'
+                    : '📝 නව ගිණුමක් සාදන්න'}
+                </button>
+              </form>
+
+              {/* Divider */}
+              <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0', color: '#94a3b8', fontSize: '12px' }}>
+                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+                <span style={{ padding: '0 12px' }}>অথবা Google හරහා</span>
+                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+              </div>
+
               {/* Google Sign-in Button */}
               <button
                 type="button"
@@ -266,82 +336,8 @@ export default function AgentRegisterPage() {
                   <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
                   <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
                 </svg>
-                <span>Google ගිණුමෙන් පිවිසෙන්න (Continue with Google)</span>
+                <span>Google ගිණුමෙන් පිවිසෙන්න</span>
               </button>
-
-              {/* Divider */}
-              <div style={{ display: 'flex', alignItems: 'center', margin: '18px 0', color: '#94a3b8', fontSize: '12px' }}>
-                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-                <span style={{ padding: '0 12px' }}>හෝ Email මඟින් පිවිසෙන්න</span>
-                <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-              </div>
-
-              {authError && (
-                <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', border: '1px solid #fecaca' }}>
-                  ⚠️ {authError}
-                </div>
-              )}
-
-              {authMessage && (
-                <div style={{ background: '#ecfdf5', color: '#065f46', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', border: '1px solid #a7f3d0' }}>
-                  {authMessage}
-                </div>
-              )}
-
-              {/* Email & Password Form */}
-              <form onSubmit={handleEmailAuth} style={{ display: 'grid', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1e293b', marginBottom: '5px' }}>
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder="agent@kandyproperty.lk"
-                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#1e293b', marginBottom: '5px' }}>
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="අවම අක්ෂර 6ක් ඇතුළත් කරන්න"
-                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  style={{
-                    background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                    color: '#ffffff',
-                    border: 'none',
-                    padding: '13px',
-                    borderRadius: '10px',
-                    fontSize: '15px',
-                    fontWeight: 700,
-                    cursor: authLoading ? 'not-allowed' : 'pointer',
-                    marginTop: '4px',
-                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
-                  }}
-                >
-                  {authLoading
-                    ? '⏳ කරුණාකර රැඳී සිටින්න...'
-                    : authMode === 'login'
-                    ? '🚀 Agent ගිණුමට පිවිසෙන්න (Sign In)'
-                    : '📝 නව ගිණුමක් සාදා ඉදිරියට යන්න'}
-                </button>
-              </form>
             </div>
           ) : existingAgent ? (
             existingAgent.status === 'approved' ? (
@@ -402,7 +398,7 @@ export default function AgentRegisterPage() {
                   🤝 දේපළ නියෝජිත ලියාපදිංචිය
                 </h1>
                 <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
-                  ලොග් වී ඇති ගිණුම: <strong>{user.email}</strong>
+                  ලොග් වී ඇති අංකය / ඊමේල්: <strong>{user.email}</strong>
                 </p>
               </div>
 
@@ -426,14 +422,14 @@ export default function AgentRegisterPage() {
                     <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 600, color: '#1e293b', marginBottom: '6px' }}>
                       ප්‍රධාන දුරකථන අංකය <span style={{ color: '#ef4444' }}>*</span>
                     </label>
-                    <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="077 123 4567" style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
+                    <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0771234567" style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
                   </div>
 
                   <div>
                     <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 600, color: '#1e293b', marginBottom: '6px' }}>
                       WhatsApp අංකය
                     </label>
-                    <input type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="071 987 6543" style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
+                    <input type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="0771234567" style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }} />
                   </div>
                 </div>
 

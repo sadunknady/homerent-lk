@@ -3,21 +3,31 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import Header from '@/components/Header';
+import dynamic from 'next/dynamic';
+import type { MapProperty } from '@/components/PropertyMap';
 
-const cityCoordinates: Record<string, { top: string; left: string }> = {
-  Kandy: { top: '48%', left: '54%' },
-  Colombo: { top: '68%', left: '36%' },
-  Negombo: { top: '56%', left: '34%' },
-  Galle: { top: '84%', left: '43%' },
-  Kurunegala: { top: '46%', left: '44%' },
-  Matara: { top: '87%', left: '51%' },
-  Gampaha: { top: '62%', left: '38%' },
+const PropertyMap = dynamic(() => import('@/components/PropertyMap'), {
+  ssr: false,
+  loading: () => (
+    <div style={{ padding: '50px', textAlign: 'center', color: '#64748b', background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+      🗺️ Loading interactive map...
+    </div>
+  ),
+});
+
+const defaultCityLatLng: Record<string, { lat: number; lng: number }> = {
+  Kandy: { lat: 7.2906, lng: 80.6337 },
+  Colombo: { lat: 6.9271, lng: 79.8612 },
+  Negombo: { lat: 7.2008, lng: 79.8737 },
+  Galle: { lat: 6.0535, lng: 80.2210 },
+  Kurunegala: { lat: 7.4863, lng: 80.3623 },
+  Matara: { lat: 5.9549, lng: 80.5550 },
+  Gampaha: { lat: 7.0873, lng: 79.9924 },
 };
 
 export default function Home() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [properties, setProperties] = useState<any[]>([]);
-  const [agentsList, setAgentsList] = useState<any[]>([]); // 👈 Verified agents ලාගේ ලැයිස්තුව
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [myAdsCount, setMyAdsCount] = useState<number>(0);
@@ -32,14 +42,11 @@ export default function Home() {
   const [selectedBaths, setSelectedBaths] = useState('Any');
   const [maxPrice, setMaxPrice] = useState('Any Price');
 
-  // Filter & View States
+  // Filter, Sort & View States
   const [furnishFilter, setFurnishFilter] = useState('All');
-  const [ownerFilter, setOwnerFilter] = useState<'all' | 'owners' | 'agents'>('all'); // 👈 අලුත් Filter Tab (All / Direct Owners / Verified Agents)
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'owners' | 'agents'>('all');
   const [sortBy, setSortBy] = useState('Popular');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
-
-  // Selected Property in Map Side Panel
-  const [selectedMapProperty, setSelectedMapProperty] = useState<any | null>(null);
 
   const fetchMyAdsCount = async (email: string) => {
     const { count, error } = await supabase
@@ -55,7 +62,6 @@ export default function Home() {
   };
 
   useEffect(() => {
-    // Auth State
     supabase.auth.getUser().then(({ data }) => {
       const currentUser = data.user;
       setUser(currentUser);
@@ -81,25 +87,21 @@ export default function Home() {
     };
     document.addEventListener('mousedown', handleClickOutside);
 
-    // Fetch Properties and Approved Agents
     const fetchData = async () => {
       setLoading(true);
 
-      // 1. Approved Agents ලා ලබාගැනීම
       const { data: agentsData } = await supabase
         .from('agents')
         .select('*')
         .eq('status', 'approved');
-      
+
       const approvedAgentsMap = new Map();
       if (agentsData) {
-        setAgentsList(agentsData);
         agentsData.forEach((ag) => {
           approvedAgentsMap.set(ag.agent_code, ag);
         });
       }
 
-      // 2. Approved Properties ලබාගැනීම
       const { data, error } = await supabase
         .from('properties')
         .select('*')
@@ -108,25 +110,29 @@ export default function Home() {
 
       if (!error && data) {
         const formatted = data.map((item, idx) => {
-          const coords = cityCoordinates[item.city] || { top: '52%', left: '48%' };
-          const offsetTop = `calc(${coords.top} + ${(idx % 3) * 14 - 14}px)`;
-          const offsetLeft = `calc(${coords.left} + ${(idx % 2) * 16 - 8}px)`;
+          const fallback = defaultCityLatLng[item.city] || { lat: 7.2906, lng: 80.6337 };
+          const jitterLat = ((idx % 3) - 1) * 0.008;
+          const jitterLng = (idx % 2 === 0 ? 1 : -1) * 0.008;
 
-          // Agent කෙනෙක්දැයි පරීක්ෂා කිරීම (agent_code මඟින් හෝ agents table එකේ email එක මැච් වීමෙන්)
-          const matchedAgent = 
-        (item.agent_code && approvedAgentsMap.get(item.agent_code)) || 
-           agentsData?.find((ag) => ag.email === item.user_email);
+          const resolvedLat =
+            typeof item.lat === 'number' && !Number.isNaN(item.lat)
+              ? item.lat
+              : fallback.lat + jitterLat;
+          const resolvedLng =
+            typeof item.lng === 'number' && !Number.isNaN(item.lng)
+              ? item.lng
+              : fallback.lng + jitterLng;
+
+          const matchedAgent =
+            (item.agent_code && approvedAgentsMap.get(item.agent_code)) ||
+            agentsData?.find((ag) => ag.email === item.user_email);
 
           return {
             ...item,
+            lat: resolvedLat,
+            lng: resolvedLng,
             isVerifiedAgent: !!matchedAgent,
             agentDetails: matchedAgent || null,
-            mapTop: offsetTop,
-            mapLeft: offsetLeft,
-            shortPrice:
-              item.price >= 1000
-                ? `Rs. ${Math.round(item.price / 1000)}k`
-                : `Rs. ${item.price}`,
             mainImage:
               item.images && item.images.length > 0
                 ? item.images[0]
@@ -135,9 +141,6 @@ export default function Home() {
         });
 
         setProperties(formatted);
-        if (formatted.length > 0) {
-          setSelectedMapProperty(formatted[0]);
-        }
       }
       setLoading(false);
     };
@@ -160,7 +163,6 @@ export default function Home() {
     setMyAdsCount(0);
   };
 
-  // Filtering Properties
   const filteredProperties = properties
     .filter((item) => {
       if (location !== 'All Sri Lanka' && item.city !== location) return false;
@@ -169,7 +171,6 @@ export default function Home() {
       if (selectedBeds !== 'Any' && String(item.beds) !== selectedBeds) return false;
       if (selectedBaths !== 'Any' && String(item.baths) !== selectedBaths) return false;
 
-      // Owner / Agent Tab Filter
       if (ownerFilter === 'owners' && item.isVerifiedAgent) return false;
       if (ownerFilter === 'agents' && !item.isVerifiedAgent) return false;
 
@@ -185,6 +186,19 @@ export default function Home() {
       if (sortBy === 'Highest Price') return b.price - a.price;
       return 0;
     });
+
+  const mapProperties: MapProperty[] = filteredProperties.map((p) => ({
+    id: String(p.id),
+    title: p.title,
+    price: Number(p.price) || 0,
+    district: p.city || 'Sri Lanka',
+    city: p.city,
+    lat: p.lat,
+    lng: p.lng,
+    image_url: p.mainImage,
+    whatsapp: p.whatsapp_phone || p.whatsapp || p.contact_phone || p.phone,
+    prop_type: p.prop_type,
+  }));
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
@@ -370,7 +384,7 @@ export default function Home() {
         <div className="main-portal-grid">
           {/* LEFT 3 COLUMNS */}
           <div>
-            {/* 👈 අලුත් Owner / Agent Filter Tabs */}
+            {/* Owner / Agent Filter Tabs */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#e2e8f0', padding: '4px', borderRadius: '10px', width: 'fit-content' }}>
               <button
                 onClick={() => setOwnerFilter('all')}
@@ -466,18 +480,19 @@ export default function Home() {
                   )}
                 </div>
 
+                {/* List / Map Toggle */}
                 <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '2px', gap: '2px' }}>
                   <button
                     onClick={() => setViewMode('list')}
                     style={{ padding: '5px 12px', fontSize: '13.5px', border: 'none', background: viewMode === 'list' ? '#ffffff' : 'transparent', color: viewMode === 'list' ? '#0f172a' : '#64748b', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
                   >
-                    List
+                    📋 List
                   </button>
                   <button
                     onClick={() => setViewMode('map')}
                     style={{ padding: '5px 12px', fontSize: '13.5px', border: 'none', background: viewMode === 'map' ? '#ffffff' : 'transparent', color: viewMode === 'map' ? '#0f172a' : '#64748b', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
                   >
-                    Map
+                    🗺️ Map
                   </button>
                 </div>
               </div>
@@ -496,37 +511,8 @@ export default function Home() {
                 <a href={user ? '/post-ad' : '/signin'} style={{ textDecoration: 'none', backgroundColor: '#059669', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', fontWeight: 600, display: 'inline-block' }}>+ Post Ad Free</a>
               </div>
             ) : viewMode === 'map' ? (
-              <div className="map-split-container">
-                <div className="map-canvas-box">
-                  <iframe title="Sri Lanka Map" className="map-iframe-bg" src="https://www.openstreetmap.org/export/embed.html?bbox=79.5%2C5.8%2C81.9%2C9.9&layer=mapnik" />
-                  {filteredProperties.map((item) => (
-                    <button key={item.id} type="button" className={`map-price-pin ${selectedMapProperty?.id === item.id ? 'active' : ''}`} style={{ top: item.mapTop, left: item.mapLeft }} onClick={() => setSelectedMapProperty(item)}>
-                      <span>🏠</span>
-                      <span>{item.shortPrice}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {selectedMapProperty && (
-                  <div className="map-side-panel">
-                    <div className="map-side-panel-content">
-                      <div className="side-panel-header">
-                        <span>📍 Selected Property Preview</span>
-                        <span style={{ color: '#059669', fontWeight: 600 }}>{selectedMapProperty.prop_type}</span>
-                      </div>
-                      <img src={selectedMapProperty.mainImage} alt={selectedMapProperty.title} className="side-panel-img" />
-                      <div className="side-panel-body">
-                        <p className="card-price" style={{ fontSize: '22px' }}>Rs. {Number(selectedMapProperty.price).toLocaleString()} <span>/ month</span></p>
-                        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>{selectedMapProperty.title}</h3>
-                        <p className="card-location" style={{ margin: 0 }}>📍 {selectedMapProperty.address}, {selectedMapProperty.city}</p>
-                        <a href={`/property/${selectedMapProperty.id}`} className="btn-view-full-ad">View Full Details & Contact →</a>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <PropertyMap properties={mapProperties} />
             ) : (
-              /* Property Grid with Verified Agent Badge */
               <div className="properties-3col-grid">
                 {filteredProperties.map((item) => (
                   <a
@@ -550,7 +536,6 @@ export default function Home() {
                         {item.prop_type} • {item.furnishing}
                       </span>
 
-                      {/* 👈 Verified Agent Badge on Card */}
                       {item.isVerifiedAgent && (
                         <span style={{ position: 'absolute', top: '10px', right: '10px', backgroundColor: '#059669', color: '#ffffff', padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, boxShadow: '0 2px 4px rgba(0,0,0,0.15)' }}>
                           ✅ Verified Agent {item.agentDetails?.agent_code ? `(${item.agentDetails.agent_code})` : ''}
