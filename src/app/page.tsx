@@ -188,20 +188,20 @@ export default function Home() {
     });
 
   const mapProperties: MapProperty[] = filteredProperties
-  .filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number')
-  .map((p) => ({
-    id: p.id,
-    title: p.title,
-    price: p.price,
-    district: p.district,
-    city: p.city,
-    lat: p.lat,
-    lng: p.lng,
-    image_url: p.image_url,
-    whatsapp: p.whatsapp_phone || p.whatsapp,
-    prop_type: p.prop_type,
-    nearby_places: p.nearby_places || [],
-  }));
+    .filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number')
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      price: p.price,
+      district: p.district,
+      city: p.city,
+      lat: p.lat,
+      lng: p.lng,
+      image_url: p.image_url,
+      whatsapp: p.whatsapp_phone || p.whatsapp,
+      prop_type: p.prop_type,
+      nearby_places: p.nearby_places || [],
+    }));
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
@@ -588,31 +588,6 @@ export default function Home() {
           </aside>
         </div>
       </main>
-
-      {/* 5. Footer */}
-      <footer className="site-footer" style={{ marginTop: '50px', backgroundColor: '#ffffff', borderTop: '1px solid #e2e8f0' }}>
-        <div className="footer-container">
-          <div className="footer-top-row">
-            <div className="footer-links-group">
-              <a href="#" className="footer-link">ABOUT US</a>
-              <span style={{ color: '#cbd5e1' }}>|</span>
-              <a href="#" className="footer-link">CAREERS</a>
-              <span style={{ color: '#cbd5e1' }}>|</span>
-              <a href="#" className="footer-link">CONTACT US</a>
-              <span style={{ color: '#cbd5e1' }}>|</span>
-              <a href="#" className="footer-link">TERMS & PRIVACY POLICY</a>
-            </div>
-            <div className="footer-social-group">
-              <a href="#" className="social-icon-btn">FB</a>
-              <a href="#" className="social-icon-btn">TW</a>
-              <a href="#" className="social-icon-btn">IN</a>
-            </div>
-          </div>
-          <div className="footer-bottom-row">
-            <p>© 2026 HomeRent.lk. All rights reserved.</p>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

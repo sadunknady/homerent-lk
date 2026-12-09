@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
+import Footer from "@/components/Footer";
 import MobileBottomNav from "@/components/MobileBottomNav";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -91,6 +92,7 @@ export default function RootLayout({
     <html lang="en" className={inter.className} suppressHydrationWarning={true}>
       <body suppressHydrationWarning={true} style={{ margin: 0, padding: 0, paddingBottom: "72px" }}>
         {children}
+        <Footer />
         <MobileBottomNav />
         <Analytics />
         <script
