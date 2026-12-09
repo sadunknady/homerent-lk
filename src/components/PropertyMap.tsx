@@ -45,6 +45,18 @@ interface PropertyMapProps {
 
 type MapLayerMode = 'street' | 'satellite';
 
+const FALLBACK_PROPERTY_IMAGE =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+      <rect width="160" height="160" fill="#ecfdf5"/>
+      <circle cx="80" cy="70" r="34" fill="#d1fae5"/>
+      <path d="M50 76 L80 50 L110 76 V106 H50 Z" fill="#059669"/>
+      <rect x="72" y="84" width="16" height="22" rx="2" fill="#ffffff"/>
+      <text x="80" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#047857">HomeRent.lk</text>
+    </svg>
+  `);
+
 function getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -491,6 +503,10 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
     mapInstanceRef.current.fitBounds(b, { padding: 80, maxZoom: 16, duration: 600 });
   };
 
+  const photoSrc = activeProperty?.image_url?.trim()
+    ? activeProperty.image_url
+    : FALLBACK_PROPERTY_IMAGE;
+
   return (
     <div
       style={{
@@ -508,6 +524,15 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
         }
         .maplibregl-ctrl-bottom-right {
           display: none !important;
+        }
+        .compact-hover-popup .maplibregl-popup-content {
+          padding: 6px 10px !important;
+          border-radius: 10px !important;
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16) !important;
+          border: 1px solid #e2e8f0 !important;
+        }
+        .compact-hover-popup .maplibregl-popup-tip {
+          border-top-color: #ffffff !important;
         }
       `}</style>
 
@@ -762,7 +787,7 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
             bottom: '16px',
             left: '16px',
             zIndex: 10,
-            maxWidth: '410px',
+            maxWidth: '420px',
             width: 'calc(100% - 76px)',
             background: 'rgba(255, 255, 255, 0.98)',
             backdropFilter: 'blur(12px)',
@@ -773,23 +798,29 @@ export default function PropertyMap({ properties, onSelectProperty }: PropertyMa
           }}
         >
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-            {activeProperty.image_url && (
-              <img
-                src={activeProperty.image_url}
-                alt={activeProperty.title}
-                style={{
-                  width: '78px',
-                  height: '78px',
-                  borderRadius: '10px',
-                  objectFit: 'cover',
-                  flexShrink: 0,
-                }}
-              />
-            )}
+            <img
+              src={photoSrc}
+              alt={activeProperty.title}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.src !== FALLBACK_PROPERTY_IMAGE) {
+                  img.src = FALLBACK_PROPERTY_IMAGE;
+                }
+              }}
+              style={{
+                width: '88px',
+                height: '88px',
+                borderRadius: '12px',
+                objectFit: 'cover',
+                border: '1px solid #e2e8f0',
+                background: '#f1f5f9',
+                flexShrink: 0,
+              }}
+            />
 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-                <span style={{ fontSize: '15px', fontWeight: 800, color: '#059669' }}>
+                <span style={{ fontSize: '15.5px', fontWeight: 800, color: '#059669' }}>
                   Rs. {Number(activeProperty.price).toLocaleString()}
                   <span style={{ fontSize: '11px', fontWeight: 500, color: '#64748b' }}> / mo</span>
                 </span>
